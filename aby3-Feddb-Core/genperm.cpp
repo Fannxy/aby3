@@ -10,41 +10,31 @@ si64Matrix reshare_matrix(int pIdx, si64Matrix& x, int targetPartyIdx, Sh3Encryp
     int prevPartyIdx = (targetPartyIdx + 2) % 3;  // P_{i-1}
     int nextPartyIdx = (targetPartyIdx + 1) % 3;  // P_{i+1}
     
-    auto& comm = runtime.mComm;
-    
     int n = x.rows();
     int cols = x.cols();
-    //generate random shares r_1, r_2, r_3 such that r_1 + r_2 + r_3 = 0
-    i64Matrix r(n,cols);   
-    std::fill_n(r.data(), n*cols, 0);
-    si64Matrix r_share(n,cols);
 
-    if (pIdx == prevPartyIdx) {
-        enc.localIntMatrix(runtime, r, r_share).get();
-    } else {
-        enc.remoteIntMatrix(runtime, r_share).get();
-    }
-
+    // Party i holds (x_i, x_{i-1}): prev holds (x_{t-1}, x_{t+1}), next holds (x_{t+1}, x_t).
+    // r_{t-1} + r_t + r_{t+1} = 0 is generated locally by prev and next from their common PRNG,
+    // so the target knows none of r. Both parties must draw from it in the same order.
     si64Matrix x_re(n, cols);
-    //i64Matrix x_reshare1(n, cols*64), x_reshare2(n, cols*64);
-    if (pIdx == prevPartyIdx) {
-        for(size_t i=0;i<n;i++){
-            for(size_t j=0;j<cols;j++){
-                x_re.mShares[0](i,j) = x.mShares[0](i,j) + r_share.mShares[0](i,j);
-                x_re.mShares[1](i,j) = x.mShares[1](i,j) + r_share.mShares[1](i,j);    
-            }
-        }
-        large_data_sending(pIdx, x_re.mShares[0], runtime, true);
-        return x_re;
+    if (pIdx == prevPartyIdx || pIdx == nextPartyIdx) {
+        PRNG& common = (pIdx == prevPartyIdx) ? enc.mShareGen.mPrevCommon : enc.mShareGen.mNextCommon;
+        PRNG mask_prng(common.get<block>());
 
-    } else if (pIdx == nextPartyIdx) {//p2
-        for(size_t i=0;i<n;i++){
-            for(size_t j=0;j<cols;j++){
-                x_re.mShares[0](i,j) = x.mShares[0](i,j) + r_share.mShares[0](i,j);
-                x_re.mShares[1](i,j) = x.mShares[1](i,j) + r_share.mShares[1](i,j);
-            }
+        i64Matrix r_prev(n, cols), r_target(n, cols);   // r_{t-1}, r_t
+        mask_prng.get(r_prev.data(), r_prev.size());
+        mask_prng.get(r_target.data(), r_target.size());
+        i64Matrix r_next = -(r_prev + r_target);        // r_{t+1}
+
+        if (pIdx == prevPartyIdx) {
+            x_re.mShares[0] = x.mShares[0] + r_prev;
+            x_re.mShares[1] = x.mShares[1] + r_next;
+            large_data_sending(pIdx, x_re.mShares[0], runtime, true);
+        } else {
+            x_re.mShares[0] = x.mShares[0] + r_next;
+            x_re.mShares[1] = x.mShares[1] + r_target;
+            large_data_sending(pIdx, x_re.mShares[1], runtime, false);
         }
-        large_data_sending(pIdx, x_re.mShares[1], runtime, false);
         return x_re;
     }
     else if(pIdx == targetPartyIdx){
@@ -140,62 +130,33 @@ void applyPerm(int pIdx, si64Matrix &perm, si64Matrix &k_j, si64Matrix &k_j_prim
     get_permutation(len, prev_permutation, prevSeed);
     get_permutation(len, next_permutation, nextSeed);
 
-    //2- shuffle:pi(perm)=perm_prime
-    si64Matrix perm_prime(len,1);
-    si64Matrix next_perm(len,1),prev_perm(len,1);
-    prev_perm=perm;
-    for(size_t i=0;i<3;i++){
-        if(pIdx==i){
-            permutate(pIdx, prev_perm, next_perm, prev_permutation);
-            
-        }
-        else if(pIdx==((i+2)%3)){
-            permutate(pIdx, prev_perm, next_perm, next_permutation);
-            
-        }
-        else if(pIdx==(i+1)%3){
-            std::fill_n(next_perm.mShares[0].data(),len,0);
-            std::fill_n(next_perm.mShares[1].data(),len,0);
- 
-        }
-        prev_perm=reshare_matrix(pIdx, next_perm, (i+1)%3, enc, runtime);
-
+    //2- shuffle [perm | k_j] together: pi(perm)=perm_prime, pi(k_j)=k_j_perm
+    const size_t total_cols = 1 + cols;
+    si64Matrix prev_perm(len, total_cols), next_perm(len, total_cols);
+    for(int s=0;s<2;s++){
+        prev_perm.mShares[s].col(0) = perm.mShares[s].col(0);
+        prev_perm.mShares[s].rightCols(cols) = k_j.mShares[s];
     }
-    perm_prime=prev_perm;
-
-
-    //3-shuffle:pi(k_j)=k_j_perm
-    si64Matrix k_j_perm(len,cols);
-    next_perm.resize(len,cols);
-    prev_perm.resize(len,cols);
-    prev_perm=k_j;
     for(int id=0;id<3;id++){
         if(pIdx==id){
             permutate(pIdx, prev_perm, next_perm, prev_permutation);
-            
         }
         else if(pIdx==((id+2)%3)){
             permutate(pIdx, prev_perm, next_perm, next_permutation);
-           
         }
-        
         else if(pIdx==(id+1)%3){
-
-            const size_t total = len * cols;
+            const size_t total = len * total_cols;
             std::fill_n(next_perm.mShares[0].data(), total, 0);
             std::fill_n(next_perm.mShares[1].data(), total, 0);
         }
         prev_perm=reshare_matrix(pIdx, next_perm, (id+1)%3, enc, runtime);
-        //DEBUG
-        // i64Matrix tmp(len,1);
-        // enc.revealAll(runtime, prev_perm, tmp).get();
-        // std::cout << " prev_perm: " << std::endl;
-        // for(size_t i=0;i<len;i++){
-        //     std::cout << "pidx: " << pIdx << " " << tmp(i,0) << " ";
-        // }
-        // std::cout << std::endl;
     }
-    k_j_perm=prev_perm;
+
+    si64Matrix perm_prime(len,1), k_j_perm(len,cols);
+    for(int s=0;s<2;s++){
+        perm_prime.mShares[s] = prev_perm.mShares[s].col(0);
+        k_j_perm.mShares[s] = prev_perm.mShares[s].rightCols(cols);
+    }
 
     //4-revealall perm_prime
     i64Matrix perm_prime_plain(len,1);

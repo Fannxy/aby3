@@ -8,12 +8,35 @@
 #include "../aby3/aby3-Feddb-Core/genperm.h"
 #include <cmath>
 #include <cstdio>
+#include <chrono>
+#include <iostream>
+#include <string>
 
 
 
 #ifndef _ABY3_FEDDB_DAGOPNODE_H_
 #define _ABY3_FEDDB_DAGOPNODE_H_
 
+struct FeddbIoTiming {
+    double create_csv_read = 0.0;
+    double open_csv_write = 0.0;
+    double persist_cipher = 0.0;
+    double read_cipher = 0.0;
+    double persist_plain = 0.0;
+    double read_plain = 0.0;
+
+    double total() const {
+        return create_csv_read + open_csv_write + persist_cipher + read_cipher + persist_plain + read_plain;
+    }
+};
+
+FeddbIoTiming& feddb_io_timing();
+void feddb_reset_io_timing();
+void feddb_add_io_time(const std::string &category, double seconds);
+void feddb_write_io_timing_snapshot(int role);
+void feddb_write_run_time_snapshot(int role, double run_time);
+double feddb_aggregate_max_compute_time();
+void feddb_write_per_role_compute_timing_to_stream(std::ostream &os);
 
 void both2cipher(int pIdx, std::vector<int> &plain_cols_idx, std::vector<int> &cipher_cols_idx, 
     std::vector<aby3::i64Matrix> &input_plain_cols, std::vector<aby3::si64Matrix> &input_cipher_cols,
@@ -32,6 +55,7 @@ void shuffle(int pIdx, std::vector<aby3::si64Matrix>& T, std::vector<aby3::si64M
 //si64 & sb
 template<typename MatrixType>
 void persist_cipher(int pIdx, const std::string &table_name, std::vector<MatrixType> &T){
+    auto t_start = std::chrono::high_resolution_clock::now();
     std::string filename = "./aby3-Feddb-tmpfile/cipher/" + table_name + "_" + std::to_string(pIdx) + ".bin";
 
     FILE* fp = fopen(filename.c_str(), "wb");
@@ -51,11 +75,14 @@ void persist_cipher(int pIdx, const std::string &table_name, std::vector<MatrixT
     }
 
     fclose(fp);
+    auto t_end = std::chrono::high_resolution_clock::now();
+    feddb_add_io_time("persist_cipher", std::chrono::duration<double>(t_end - t_start).count());
     return;
 }
 
 template<typename MatrixType>
 void read_cipher(int pIdx, const std::string &table_name, std::vector<MatrixType> &T){
+    auto t_start = std::chrono::high_resolution_clock::now();
     std::string filename = "./aby3-Feddb-tmpfile/cipher/" + table_name + "_" + std::to_string(pIdx) + ".bin";
 
     FILE* fp = fopen(filename.c_str(), "rb");
@@ -70,6 +97,8 @@ void read_cipher(int pIdx, const std::string &table_name, std::vector<MatrixType
     if (cols <= 0 || rows <= 0) {
         T.clear();
         fclose(fp);
+        auto t_end = std::chrono::high_resolution_clock::now();
+        feddb_add_io_time("read_cipher", std::chrono::duration<double>(t_end - t_start).count());
         return;
     }
     T.resize(cols);
@@ -81,6 +110,8 @@ void read_cipher(int pIdx, const std::string &table_name, std::vector<MatrixType
     }
 
     fclose(fp);
+    auto t_end = std::chrono::high_resolution_clock::now();
+    feddb_add_io_time("read_cipher", std::chrono::duration<double>(t_end - t_start).count());
     return;
 }
 
@@ -121,6 +152,10 @@ void group_sum(int pIdx, std::vector<aby3::si64Matrix> &key, aby3::si64Matrix &v
     std::vector<aby3::si64Matrix> &key_out, aby3::si64Matrix &sum,
     aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime);
 
+
+void global_sum(int pIdx, aby3::si64Matrix &val, aby3::si64Matrix &sum_res,
+    aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime);
+
 void group_max(int pIdx, std::vector<aby3::si64Matrix> &key, aby3::si64Matrix &val, 
     std::vector<aby3::si64Matrix> &key_out, aby3::si64Matrix &max,
     aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime);
@@ -147,6 +182,44 @@ void align_table(int pIdx, std::vector<aby3::sbMatrix> &T, std::vector<aby3::si6
 
 void join(int pIdx, std::vector<aby3::si64Matrix> &T_1_key, std::vector<aby3::si64Matrix> &T_1_other,
     std::vector<aby3::si64Matrix> &T_2_key, std::vector<aby3::si64Matrix> &T_2_other,
+    std::vector<aby3::si64Matrix> &T_joined,
+    aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime);
+
+// ORQ-style join-aggregation (sort + reverse odd-even aggregate).
+// Independent of the existing PK-FK `join` / `semi_join` / `group_*` operators.
+//
+// T_left is the primary-key table, T_right is the foreign-key table.
+// Concatenated payload layout (also the output, plus a trailing VALID column):
+//   [keys | left_other | right_other | VALID]
+// JoinAggSpec.{src,dst}_col index that payload (VALID is not included).
+// COPY reads a left_other (or already-merged) column and writes it onto matching rows;
+// SUM/MIN/MAX reduce a payload column; COUNT ignores src_col and writes into dst_col
+// (caller should add a zero column, same as ORQ).
+enum class JoinAggFunc {
+    COPY = 0,
+    SUM = 1,
+    COUNT = 2,
+    MIN = 3,
+    MAX = 4
+};
+
+struct JoinAggSpec {
+    JoinAggFunc func = JoinAggFunc::COPY;
+    int src_col = 0;
+    int dst_col = 0;
+};
+
+struct JoinOptions {
+    bool left_outer = false;
+    bool right_outer = false;
+    bool anti = false;
+    bool trim_invalid = true;
+};
+
+void join_agg(int pIdx,
+    std::vector<aby3::si64Matrix> &T_left_key, std::vector<aby3::si64Matrix> &T_left_other,
+    std::vector<aby3::si64Matrix> &T_right_key, std::vector<aby3::si64Matrix> &T_right_other,
+    const std::vector<JoinAggSpec> &agg_spec, const JoinOptions &opt,
     std::vector<aby3::si64Matrix> &T_joined,
     aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime);
 

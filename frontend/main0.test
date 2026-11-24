@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
 
 	if(cmd.isSet("Feddb")){
 		//oblivious_idx_select_test(cmd);
-		//genperm_test(cmd);
+		genperm_test(cmd);
 		//feddb_shuffle_test(cmd);
 		//persist_test(cmd);
 		//index_agg_test(cmd);
@@ -88,7 +88,24 @@ int main(int argc, char** argv) {
 		//filter_test(cmd);
 		//secret_rshift64_test(cmd);
 		//semi_join_test(cmd);
-		mul_and_sum_test(cmd);
+		//mul_and_sum_test(cmd);
+		//global_sum_test(cmd);
+	}
+
+	if(cmd.isSet("SortTime")){
+		sort_time_test(cmd);
+	}
+
+	if(cmd.isSet("JoinTest")){
+		join_test(cmd);
+	}
+
+	if(cmd.isSet("JoinRand")){
+		join_rand_test(cmd);
+	}
+
+	if(cmd.isSet("JoinAgg")){
+		join_agg_test(cmd);
 	}
 
   return 0;

@@ -11,8 +11,8 @@ using namespace std;
 using namespace oc;
 
 // #define LOCAL_TEST
-#define P0_IP "10.0.0.11"
-#define P1_IP "10.0.0.12"
+#define P0_IP "10.222.0.11"
+#define P1_IP "10.222.0.12"
 // #define P0_IP "127.0.0.1"
 // #define P1_IP "127.0.0.1"
 static int BASEPORT=6000;

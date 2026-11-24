@@ -1,0 +1,5 @@
+n,m,orq_seconds_max,orq_seconds_role0,aby3_seconds_role0,orq_result_dir,aby3_monitor_dir
+65536,1,75.0373,75.0373,19.236606,/root/orq-sosp25/results/m1_n65536_b64_20261012_155203_921021,/root/plantest/include/external-lib/aby3/BenchResults/mininet_1gbps_radix64_20261012_155158/n65536_m1/aby3_monitor
+65536,2,151.024,151.024,37.665286,/root/orq-sosp25/results/m2_n65536_b64_20261012_155402_913970,/root/plantest/include/external-lib/aby3/BenchResults/mininet_1gbps_radix64_20261012_155158/n65536_m2/aby3_monitor
+524288,1,457.059,457.059,114.524002,/root/orq-sosp25/results/m1_n524288_b64_20261012_155736_437725,/root/plantest/include/external-lib/aby3/BenchResults/mininet_1gbps_radix64_20261012_155158/n524288_m1/aby3_monitor
+524288,2,907.159,907.159,224.936258,/root/orq-sosp25/results/m2_n524288_b64_20261012_160733_757607,/root/plantest/include/external-lib/aby3/BenchResults/mininet_1gbps_radix64_20261012_155158/n524288_m2/aby3_monitor

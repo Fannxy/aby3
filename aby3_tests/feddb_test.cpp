@@ -1,6 +1,10 @@
 #include "Test.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <map>
+#include <numeric>
 #include <random>
 #include <thread>
 
@@ -152,6 +156,7 @@ int oblivious_idx_select_test(CLP &cmd) {
     return 0;
 }
 
+
 int genperm_test(CLP &cmd){
     // get the configs.
     int role = -1;
@@ -289,6 +294,141 @@ int genperm_test(CLP &cmd){
 
     return 0;
 
+}
+
+int sort_time_test(CLP &cmd){
+    // get the configs.
+    int role = -1;
+    if (cmd.isSet("role")) {
+        auto keys = cmd.getMany<int>("role");
+        role = keys[0];
+    }
+    if (role == -1) {
+        throw std::runtime_error(LOCATION);
+    }
+
+    size_t data_size = 1024;
+    if (cmd.isSet("size")) {
+        auto keys = cmd.getMany<size_t>("size");
+        data_size = keys[0];
+    }
+
+    size_t key_num = 1;
+    if (cmd.isSet("m")) {
+        auto keys = cmd.getMany<size_t>("m");
+        key_num = keys[0];
+    }
+    if (key_num == 0) {
+        throw std::runtime_error(LOCATION);
+    }
+    const bool perm1ton = cmd.isSet("perm1ton");
+    if (perm1ton && key_num != 1) {
+        throw std::runtime_error("-perm1ton requires -m 1");
+    }
+
+    if (role == 0) {
+        debug_info("RUN Sort Time TEST, size = " + std::to_string(data_size) +
+                   ", m = " + std::to_string(key_num));
+    }
+
+    // setup communications.
+    IOService ios;
+    Sh3Encryptor enc;
+    Sh3Evaluator eval;
+    Sh3Runtime runtime;
+    basic_setup((u64)role, ios, enc, eval, runtime);
+
+    // -perm1ton: one column containing a random permutation of 1..data_size.
+    // Default: each key column is drawn uniformly from [1, max(1, data_size / 10)].
+    i64Matrix data_plain(data_size, key_num);
+    std::mt19937_64 rng(std::random_device{}());
+    if (perm1ton) {
+        std::vector<i64> values(data_size);
+        std::iota(values.begin(), values.end(), 1);
+        std::shuffle(values.begin(), values.end(), rng);
+        for (size_t i = 0; i < data_size; i++) {
+            data_plain(i, 0) = values[i];
+        }
+    } else {
+        std::uniform_int_distribution<i64> dist(1, std::max<i64>(1, static_cast<i64>(data_size / 10)));
+        for (size_t j = 0; j < key_num; j++) {
+            for (size_t i = 0; i < data_size; i++) {
+                data_plain(i, j) = dist(rng);
+            }
+        }
+    }
+
+    si64Matrix data_shared(data_size, key_num);
+    if (role == 0) {
+        enc.localIntMatrix(runtime, data_plain, data_shared).get();
+    } else {
+        enc.remoteIntMatrix(runtime, data_shared).get();
+    }
+
+    // genPerm is an LSD radix sort over the columns, so the last column has the highest
+    // priority: feed the keys in reverse order (key_m, ..., key_1).
+    si64Matrix key_shared(data_size, key_num);
+    for (int s = 0; s < 2; s++) {
+        for (size_t j = 0; j < key_num; j++) {
+            key_shared.mShares[s].col(key_num - 1 - j) = data_shared.mShares[s].col(j);
+        }
+    }
+
+    si64Matrix perm_shared(data_size, 1);
+    si64Matrix sorted_shared(data_size, key_num);
+
+    auto start_total = std::chrono::high_resolution_clock::now();
+
+    auto start_genperm = std::chrono::high_resolution_clock::now();
+    genPerm(role, key_shared, perm_shared, enc, eval, runtime);
+    auto end_genperm = std::chrono::high_resolution_clock::now();
+
+    auto start_applyperm = std::chrono::high_resolution_clock::now();
+    applyPerm(role, perm_shared, data_shared, sorted_shared, enc, eval, runtime);
+    auto end_applyperm = std::chrono::high_resolution_clock::now();
+
+    auto end_total = std::chrono::high_resolution_clock::now();
+
+    double genperm_time = std::chrono::duration<double, std::milli>(end_genperm - start_genperm).count();
+    double applyperm_time = std::chrono::duration<double, std::milli>(end_applyperm - start_applyperm).count();
+    double total_time = std::chrono::duration<double, std::milli>(end_total - start_total).count();
+
+    i64Matrix sorted_test(data_size, key_num);
+    enc.revealAll(runtime, sorted_shared, sorted_test).get();
+
+    if (role == 0) {
+        std::vector<size_t> order(data_size);
+        std::iota(order.begin(), order.end(), 0);
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            for (size_t j = 0; j < key_num; j++) {
+                if (data_plain(a, j) != data_plain(b, j)) {
+                    return data_plain(a, j) < data_plain(b, j);
+                }
+            }
+            return false;
+        });
+        i64Matrix sorted_plain(data_size, key_num);
+        for (size_t i = 0; i < data_size; i++) {
+            sorted_plain.row(i) = data_plain.row(order[i]);
+        }
+        check_result("Sort Time Test", sorted_test, sorted_plain);
+        if (perm1ton) {
+            for (size_t i = 0; i < data_size; i++) {
+                if (sorted_test(i, 0) != static_cast<i64>(i + 1)) {
+                    throw std::runtime_error("-perm1ton sorted output is not 1..n");
+                }
+            }
+        }
+
+        debug_info("Sort Time Test (size = " + std::to_string(data_size) +
+                   ", m = " + std::to_string(key_num) +
+                   (perm1ton ? ", input = shuffled 1..n)" : ")"));
+        debug_info("  genPerm time:   " + std::to_string(genperm_time) + " ms");
+        debug_info("  applyPerm time: " + std::to_string(applyperm_time) + " ms");
+        debug_info("  total sort time: " + std::to_string(total_time) + " ms");
+    }
+
+    return 0;
 }
 
 int feddb_shuffle_test(CLP &cmd){
@@ -921,6 +1061,7 @@ int index_agg_maxmin_test(CLP &cmd){
     return 0;
 }
 
+
 int group_by_common_test(CLP &cmd){
     int role = -1;
     if (cmd.isSet("role")) {
@@ -1293,6 +1434,132 @@ int odd_even_merge_sort_test(CLP &cmd){
 
 }
 
+static bool join_rows_equal_unordered(const std::vector<i64Matrix> &a, const std::vector<i64Matrix> &b){
+    if (a.size() != b.size()) return false;
+    if (a.empty()) return true;
+    size_t rows = a[0].rows();
+    if ((size_t)b[0].rows() != rows) return false;
+    auto to_rows = [rows](const std::vector<i64Matrix> &cols){
+        std::vector<std::vector<i64>> r(rows, std::vector<i64>(cols.size()));
+        for (size_t c = 0; c < cols.size(); c++) {
+            for (size_t i = 0; i < rows; i++) r[i][c] = cols[c](i, 0);
+        }
+        std::sort(r.begin(), r.end());
+        return r;
+    };
+    return to_rows(a) == to_rows(b);
+}
+
+int join_rand_test(CLP &cmd){
+    int role = -1;
+    if (cmd.isSet("role")) {
+        auto keys = cmd.getMany<int>("role");
+        role = keys[0];
+    }
+    if (role == -1) {
+        throw std::runtime_error(LOCATION);
+    }
+    size_t n = cmd.isSet("size") ? cmd.getMany<int>("size")[0] : 64;
+    if (role == 0) {
+        debug_info("RUN JOIN RAND TEST, size = " + std::to_string(n));
+    }
+
+    IOService ios;
+    Sh3Encryptor enc;
+    Sh3Evaluator eval;
+    Sh3Runtime runtime;
+    basic_setup((u64)role, ios, enc, eval, runtime);
+
+    // many-to-many join: keys of both T_1 and T_2 may repeat or miss.
+    // -pow2 restricts every T_1 key multiplicity to {1, 2, 4} (alpha1 is a power of 2).
+    bool pow2 = cmd.isSet("pow2");
+    size_t len1 = n, len2 = n;
+    i64 key_range = std::max<i64>(1, (i64)(n / 2));
+    std::mt19937_64 gen(12345);
+    std::uniform_int_distribution<i64> key_dist(1, key_range), val_dist(0, 1000000);
+
+    i64Matrix k1(len1, 1), o1(len1, 1), k2(len2, 1), o2(len2, 1);
+    if (pow2) {
+        std::vector<i64> keys;
+        std::uniform_int_distribution<int> exp_dist(0, 2);
+        // keys beyond key_range never match T_2, they only pad T_1 to len1 rows
+        for (i64 key = 1; keys.size() < len1; key++) {
+            size_t cnt = (size_t)1 << exp_dist(gen);
+            while (cnt > len1 - keys.size()) cnt >>= 1;
+            keys.insert(keys.end(), cnt, key);
+        }
+        std::shuffle(keys.begin(), keys.end(), gen);
+        for (size_t i = 0; i < len1; i++) k1(i, 0) = keys[i];
+    } else {
+        for (size_t i = 0; i < len1; i++) k1(i, 0) = key_dist(gen);
+    }
+    for (size_t i = 0; i < len1; i++) o1(i, 0) = val_dist(gen);
+    for (size_t i = 0; i < len2; i++) { k2(i, 0) = key_dist(gen); o2(i, 0) = val_dist(gen); }
+
+    std::multimap<i64, i64> t1_map;
+    for (size_t i = 0; i < len1; i++) t1_map.insert({k1(i, 0), o1(i, 0)});
+    std::vector<std::array<i64, 3>> expect_rows;
+    std::map<i64, size_t> matched_alpha1;
+    for (size_t i = 0; i < len2; i++) {
+        auto range = t1_map.equal_range(k2(i, 0));
+        for (auto it = range.first; it != range.second; ++it) {
+            expect_rows.push_back({k2(i, 0), it->second, o2(i, 0)});
+        }
+        size_t a1 = t1_map.count(k2(i, 0));
+        if (a1 > 0) matched_alpha1[k2(i, 0)] = a1;
+    }
+    size_t non_pow2_keys = 0, max_alpha1 = 0;
+    for (auto &kv : matched_alpha1) {
+        if ((kv.second & (kv.second - 1)) != 0) non_pow2_keys++;
+        max_alpha1 = std::max(max_alpha1, kv.second);
+    }
+    if (role == 0) {
+        debug_info("  pow2 = " + std::to_string(pow2) + ", matched keys = " + std::to_string(matched_alpha1.size()) +
+                   ", keys with non-power-of-2 alpha1 = " + std::to_string(non_pow2_keys) +
+                   ", max alpha1 = " + std::to_string(max_alpha1));
+    }
+    size_t m = expect_rows.size();
+    std::vector<i64Matrix> T_expect(3);
+    for (auto &c : T_expect) c.resize(m, 1);
+    for (size_t i = 0; i < m; i++) {
+        for (size_t c = 0; c < 3; c++) T_expect[c](i, 0) = expect_rows[i][c];
+    }
+
+    std::vector<si64Matrix> K1(1), O1(1), K2(1), O2(1);
+    K1[0].resize(len1, 1); O1[0].resize(len1, 1); K2[0].resize(len2, 1); O2[0].resize(len2, 1);
+    if (role == 0) {
+        enc.localIntMatrix(runtime, k1, K1[0]).get();
+        enc.localIntMatrix(runtime, o1, O1[0]).get();
+        enc.localIntMatrix(runtime, k2, K2[0]).get();
+        enc.localIntMatrix(runtime, o2, O2[0]).get();
+    } else {
+        enc.remoteIntMatrix(runtime, K1[0]).get();
+        enc.remoteIntMatrix(runtime, O1[0]).get();
+        enc.remoteIntMatrix(runtime, K2[0]).get();
+        enc.remoteIntMatrix(runtime, O2[0]).get();
+    }
+
+    std::vector<si64Matrix> T_join_Shared(3);
+    join(role, K1, O1, K2, O2, T_join_Shared, enc, eval, runtime);
+
+    std::vector<i64Matrix> T_join_Plain(3);
+    for (size_t i = 0; i < 3; i++) {
+        T_join_Plain[i].resize(T_join_Shared[i].rows(), 1);
+        enc.revealAll(runtime, T_join_Shared[i], T_join_Plain[i]).get();
+    }
+
+    if (role == 0) {
+        bool ok = join_rows_equal_unordered(T_join_Plain, T_expect);
+        if (ok) {
+            debug_info("\033[32m JOIN RAND CHECK SUCCESS ! m = " + std::to_string(m) + " \033[0m\n");
+        } else {
+            debug_info("\033[31m JOIN RAND CHECK ERROR ! expect m = " + std::to_string(m) +
+                       ", got m = " + std::to_string(T_join_Plain[0].rows()) + " \033[0m\n");
+        }
+    }
+    return 0;
+}
+
 int join_test(CLP &cmd){
     int role = -1;
     if (cmd.isSet("role")) {
@@ -1449,15 +1716,8 @@ int join_test(CLP &cmd){
     }
 
     if (role == 0) {
-        bool check_flag = true;
-        for (size_t i = 0; i < 5; i++) {
-            for (size_t j = 0; j < m; j++) {
-                if (T_join_Plain[i](j,0) != T_join[i](j, 0)) {
-                    check_flag = false; 
-                }
-            }
-
-        }
+        // row order inside a join-key group is not part of the join semantics
+        bool check_flag = join_rows_equal_unordered(T_join_Plain, T_join);
         if (check_flag) {
             debug_info("\033[32m JOIN CHECK SUCCESS ! \033[0m\n");
         } else {
@@ -1572,6 +1832,7 @@ int filter_test(CLP &cmd){
 
     return 0;
 }
+
 
 int secret_rshift64_test(CLP &cmd){
     int role = -1;
@@ -1757,6 +2018,7 @@ int semi_join_test(CLP &cmd){
     return 0;
 }
 
+
 int mul_and_sum_test(CLP &cmd){
     int role = -1;
     if (cmd.isSet("role")) {
@@ -1923,3 +2185,381 @@ int mul_and_sum_test(CLP &cmd){
 
     return 0;
 }
+
+int global_sum_test(CLP &cmd){
+    int role = -1;
+    if (cmd.isSet("role")) {
+        auto keys = cmd.getMany<int>("role");
+        role = keys[0];
+    }
+    if (role == -1) {
+        throw std::runtime_error(LOCATION);
+    }
+
+    if (role == 0) {
+        debug_info("RUN GLOBAL_SUM TEST");
+    }
+
+    IOService ios;
+    Sh3Encryptor enc;
+    Sh3Evaluator eval;
+    Sh3Runtime runtime;
+    basic_setup((u64)role, ios, enc, eval, runtime);
+
+    {
+        size_t TEST_SIZE = 5;
+        i64Matrix val_plain(TEST_SIZE, 1);
+        val_plain(0,0)=1; val_plain(1,0)=2; val_plain(2,0)=3; val_plain(3,0)=4; val_plain(4,0)=5;
+        i64 expected = 0;
+        for (size_t i = 0; i < TEST_SIZE; i++) expected += val_plain(i, 0);
+        si64Matrix val_shared(TEST_SIZE, 1);
+        if (role == 0) { enc.localIntMatrix(runtime, val_plain, val_shared).get(); }
+        else { enc.remoteIntMatrix(runtime, val_shared).get(); }
+        si64Matrix sum_shared;
+        global_sum(role, val_shared, sum_shared, enc, eval, runtime);
+        i64Matrix sum_plain(1, 1);
+        enc.revealAll(runtime, sum_shared, sum_plain).get();
+        if (role == 0) {
+            i64Matrix expected_mat(1, 1); expected_mat(0, 0) = expected;
+            check_result("GlobalSum Test - small fixed", sum_plain, expected_mat);
+        }
+    }
+
+    {
+        size_t TEST_SIZE = 64;
+        i64Matrix val_plain(TEST_SIZE, 1);
+        std::mt19937_64 rng(54321);
+        for (size_t i = 0; i < TEST_SIZE; i++) val_plain(i, 0) = (i64)(rng() % 2001) - 1000;
+        i64 expected = 0;
+        for (size_t i = 0; i < TEST_SIZE; i++) expected += val_plain(i, 0);
+        si64Matrix val_shared(TEST_SIZE, 1);
+        if (role == 0) { enc.localIntMatrix(runtime, val_plain, val_shared).get(); }
+        else { enc.remoteIntMatrix(runtime, val_shared).get(); }
+        si64Matrix sum_shared;
+        global_sum(role, val_shared, sum_shared, enc, eval, runtime);
+        i64Matrix sum_plain(1, 1);
+        enc.revealAll(runtime, sum_shared, sum_plain).get();
+        if (role == 0) {
+            i64Matrix expected_mat(1, 1); expected_mat(0, 0) = expected;
+            check_result("GlobalSum Test - random signed (n=64)", sum_plain, expected_mat);
+        }
+    }
+
+    {
+        size_t TEST_SIZE = 32;
+        i64Matrix val_plain(TEST_SIZE, 1);
+        std::mt19937_64 rng(0xBEEFULL);
+        for (size_t i = 0; i < TEST_SIZE; i++) val_plain(i, 0) = (i64)(rng() % 1000);
+        si64Matrix val_shared(TEST_SIZE, 1);
+        if (role == 0) { enc.localIntMatrix(runtime, val_plain, val_shared).get(); }
+        else { enc.remoteIntMatrix(runtime, val_shared).get(); }
+        si64Matrix sum_fast;
+        global_sum(role, val_shared, sum_fast, enc, eval, runtime);
+        i64Matrix sum_fast_plain(1, 1);
+        enc.revealAll(runtime, sum_fast, sum_fast_plain).get();
+        si64Matrix sum_ref(1, 1);
+        sum_ref.mShares[0](0, 0) = 0; sum_ref.mShares[1](0, 0) = 0;
+        for (size_t i = 0; i < TEST_SIZE; i++) {
+            sum_ref.mShares[0](0, 0) += val_shared.mShares[0](i, 0);
+            sum_ref.mShares[1](0, 0) += val_shared.mShares[1](i, 0);
+        }
+        i64Matrix sum_ref_plain(1, 1);
+        enc.revealAll(runtime, sum_ref, sum_ref_plain).get();
+        if (role == 0) check_result("GlobalSum Test - matches linear share sum", sum_fast_plain, sum_ref_plain);
+    }
+
+    {
+        size_t TEST_SIZE = 1;
+        i64Matrix val_plain(TEST_SIZE, 1); val_plain(0, 0) = 42;
+        si64Matrix val_shared(TEST_SIZE, 1);
+        if (role == 0) { enc.localIntMatrix(runtime, val_plain, val_shared).get(); }
+        else { enc.remoteIntMatrix(runtime, val_shared).get(); }
+        si64Matrix sum_shared;
+        global_sum(role, val_shared, sum_shared, enc, eval, runtime);
+        i64Matrix sum_plain(1, 1);
+        enc.revealAll(runtime, sum_shared, sum_plain).get();
+        if (role == 0) {
+            i64Matrix expected_mat(1, 1); expected_mat(0, 0) = 42;
+            check_result("GlobalSum Test - n=1 boundary", sum_plain, expected_mat);
+        }
+    }
+
+    {
+        si64Matrix val_shared(0, 1);
+        si64Matrix sum_shared;
+        global_sum(role, val_shared, sum_shared, enc, eval, runtime);
+        if (role == 0) {
+            if (sum_shared.rows() != 1 || sum_shared.cols() != 1)
+                throw std::runtime_error("GlobalSum Test - n=0: sum_res shape mismatch");
+            if (sum_shared.mShares[0](0, 0) != 0 || sum_shared.mShares[1](0, 0) != 0)
+                throw std::runtime_error("GlobalSum Test - n=0: expected zero shares");
+            debug_info("GlobalSum Test - n=0 boundary OK");
+        }
+    }
+
+    return 0;
+}
+
+static void share_cols(int role, Sh3Runtime &runtime, Sh3Encryptor &enc,
+                       std::vector<i64Matrix> &plain, std::vector<si64Matrix> &shared) {
+    shared.resize(plain.size());
+    for (size_t i = 0; i < plain.size(); ++i) {
+        shared[i].resize(plain[i].rows(), 1);
+        if (role == 0) {
+            enc.localIntMatrix(runtime, plain[i], shared[i]).get();
+        } else {
+            enc.remoteIntMatrix(runtime, shared[i]).get();
+        }
+    }
+}
+
+static std::vector<std::vector<i64>> collect_valid_rows(const std::vector<i64Matrix> &opened) {
+    std::vector<std::vector<i64>> rows;
+    if (opened.empty()) {
+        return rows;
+    }
+    const int n = (int)opened[0].rows();
+    const int c = (int)opened.size();
+    const int valid_col = c - 1;
+    for (int i = 0; i < n; ++i) {
+        if (opened[valid_col](i, 0) != 1) {
+            continue;
+        }
+        std::vector<i64> row(c - 1);
+        for (int j = 0; j < c - 1; ++j) {
+            row[j] = opened[j](i, 0);
+        }
+        rows.push_back(row);
+    }
+    std::sort(rows.begin(), rows.end());
+    return rows;
+}
+
+int join_agg_test(CLP &cmd) {
+    int role = -1;
+    if (cmd.isSet("role")) {
+        auto keys = cmd.getMany<int>("role");
+        role = keys[0];
+    }
+    if (role == -1) {
+        throw std::runtime_error(LOCATION);
+    }
+    if (role == 0) {
+        debug_info("RUN JOIN_AGG TEST");
+    }
+
+    IOService ios;
+    Sh3Encryptor enc;
+    Sh3Evaluator eval;
+    Sh3Runtime runtime;
+    basic_setup((u64)role, ios, enc, eval, runtime);
+
+    auto reveal_joined = [&](std::vector<si64Matrix> &joined) {
+        std::vector<i64Matrix> opened(joined.size());
+        for (size_t i = 0; i < joined.size(); ++i) {
+            opened[i].resize(joined[i].rows(), 1);
+            enc.revealAll(runtime, joined[i], opened[i]).get();
+        }
+        return opened;
+    };
+
+    auto check_rows = [&](const char *name,
+                          const std::vector<std::vector<i64>> &got,
+                          const std::vector<std::vector<i64>> &exp) {
+        if (role != 0) {
+            return;
+        }
+        bool ok = (got == exp);
+        if (ok) {
+            debug_info(std::string("\033[32m JOIN_AGG ") + name + " SUCCESS ! \033[0m\n");
+        } else {
+            std::string msg = std::string("\033[31m JOIN_AGG ") + name + " ERROR ! got";
+            for (const auto &row : got) {
+                msg += " [";
+                for (size_t j = 0; j < row.size(); ++j) {
+                    if (j) msg += ",";
+                    msg += std::to_string(row[j]);
+                }
+                msg += "]";
+            }
+            msg += "\033[0m\n";
+            debug_info(msg);
+            throw std::runtime_error(std::string("join_agg_test failed: ") + name);
+        }
+    };
+
+    // Case 1: left outer join + COUNT, Q13-style.
+    // customers {1,2,3}, orders {1,1,2,4} -> (1,2), (2,1), (3,0)
+    {
+        std::vector<i64Matrix> Lkey(1), Rkey(1), Rother(1);
+        std::vector<i64Matrix> Lother;
+        Lkey[0].resize(3, 1);
+        Rkey[0].resize(4, 1);
+        Rother[0].resize(4, 1);
+        Lkey[0](0, 0) = 1; Lkey[0](1, 0) = 2; Lkey[0](2, 0) = 3;
+        Rkey[0](0, 0) = 1; Rkey[0](1, 0) = 1; Rkey[0](2, 0) = 2; Rkey[0](3, 0) = 4;
+        Rother[0].setZero();
+
+        std::vector<si64Matrix> Ls_key, Ls_other, Rs_key, Rs_other, joined;
+        share_cols(role, runtime, enc, Lkey, Ls_key);
+        share_cols(role, runtime, enc, Lother, Ls_other);
+        share_cols(role, runtime, enc, Rkey, Rs_key);
+        share_cols(role, runtime, enc, Rother, Rs_other);
+
+        JoinOptions opt;
+        opt.left_outer = true;
+        opt.trim_invalid = false;
+        std::vector<JoinAggSpec> spec = {{JoinAggFunc::COUNT, 1, 1}};
+        join_agg(role, Ls_key, Ls_other, Rs_key, Rs_other, spec, opt, joined, enc, eval, runtime);
+        auto opened = reveal_joined(joined);
+        check_rows("left-outer-count", collect_valid_rows(opened),
+                   {{1, 2}, {2, 1}, {3, 0}});
+    }
+
+    // Case 2: inner join + COPY left payload onto matching right rows.
+    // left (1,10), (2,20); right (1,100), (1,101), (3,300)
+    // -> (1,10,100), (1,10,101)
+    {
+        std::vector<i64Matrix> Lkey(1), Lother(1), Rkey(1), Rother(1);
+        Lkey[0].resize(2, 1); Lother[0].resize(2, 1);
+        Rkey[0].resize(3, 1); Rother[0].resize(3, 1);
+        Lkey[0](0, 0) = 1; Lkey[0](1, 0) = 2;
+        Lother[0](0, 0) = 10; Lother[0](1, 0) = 20;
+        Rkey[0](0, 0) = 1; Rkey[0](1, 0) = 1; Rkey[0](2, 0) = 3;
+        Rother[0](0, 0) = 100; Rother[0](1, 0) = 101; Rother[0](2, 0) = 300;
+
+        std::vector<si64Matrix> Ls_key, Ls_other, Rs_key, Rs_other, joined;
+        share_cols(role, runtime, enc, Lkey, Ls_key);
+        share_cols(role, runtime, enc, Lother, Ls_other);
+        share_cols(role, runtime, enc, Rkey, Rs_key);
+        share_cols(role, runtime, enc, Rother, Rs_other);
+
+        JoinOptions opt;
+        opt.trim_invalid = false;
+        std::vector<JoinAggSpec> spec = {{JoinAggFunc::COPY, 1, 1}};
+        join_agg(role, Ls_key, Ls_other, Rs_key, Rs_other, spec, opt, joined, enc, eval, runtime);
+        auto opened = reveal_joined(joined);
+        check_rows("inner-copy", collect_valid_rows(opened),
+                   {{1, 10, 100}, {1, 10, 101}});
+    }
+
+    // Case 3: inner join + SUM on the right payload.
+    // left {1,2}; right (1,5), (1,7), (2,9) -> (1,12), (2,9)
+    {
+        std::vector<i64Matrix> Lkey(1), Rkey(1), Rother(1);
+        std::vector<i64Matrix> Lother;
+        Lkey[0].resize(2, 1);
+        Rkey[0].resize(3, 1);
+        Rother[0].resize(3, 1);
+        Lkey[0](0, 0) = 1; Lkey[0](1, 0) = 2;
+        Rkey[0](0, 0) = 1; Rkey[0](1, 0) = 1; Rkey[0](2, 0) = 2;
+        Rother[0](0, 0) = 5; Rother[0](1, 0) = 7; Rother[0](2, 0) = 9;
+
+        std::vector<si64Matrix> Ls_key, Ls_other, Rs_key, Rs_other, joined;
+        share_cols(role, runtime, enc, Lkey, Ls_key);
+        share_cols(role, runtime, enc, Lother, Ls_other);
+        share_cols(role, runtime, enc, Rkey, Rs_key);
+        share_cols(role, runtime, enc, Rother, Rs_other);
+
+        JoinOptions opt;
+        opt.trim_invalid = false;
+        std::vector<JoinAggSpec> spec = {{JoinAggFunc::SUM, 1, 1}};
+        join_agg(role, Ls_key, Ls_other, Rs_key, Rs_other, spec, opt, joined, enc, eval, runtime);
+        auto opened = reveal_joined(joined);
+        check_rows("inner-sum", collect_valid_rows(opened),
+                   {{1, 12}, {2, 9}});
+    }
+
+    // Case 4: a real 0 stays in the sum; i64::max is null and is skipped,
+    // including when null sits between two real values.
+    // key 1 values {5, 0, null, 7} -> 12; key 2 value {9} -> 9
+    {
+        const i64 null_value = std::numeric_limits<i64>::max();
+        std::vector<i64Matrix> Lkey(1), Rkey(1), Rother(1);
+        std::vector<i64Matrix> Lother;
+        Lkey[0].resize(2, 1);
+        Rkey[0].resize(5, 1);
+        Rother[0].resize(5, 1);
+        Lkey[0](0, 0) = 1; Lkey[0](1, 0) = 2;
+        Rkey[0](0, 0) = 1; Rkey[0](1, 0) = 1; Rkey[0](2, 0) = 1; Rkey[0](3, 0) = 1; Rkey[0](4, 0) = 2;
+        Rother[0](0, 0) = 5; Rother[0](1, 0) = 0; Rother[0](2, 0) = null_value; Rother[0](3, 0) = 7; Rother[0](4, 0) = 9;
+
+        std::vector<si64Matrix> Ls_key, Ls_other, Rs_key, Rs_other, joined;
+        share_cols(role, runtime, enc, Lkey, Ls_key);
+        share_cols(role, runtime, enc, Lother, Ls_other);
+        share_cols(role, runtime, enc, Rkey, Rs_key);
+        share_cols(role, runtime, enc, Rother, Rs_other);
+
+        JoinOptions opt;
+        opt.trim_invalid = false;
+        std::vector<JoinAggSpec> spec = {{JoinAggFunc::SUM, 1, 1}};
+        join_agg(role, Ls_key, Ls_other, Rs_key, Rs_other, spec, opt, joined, enc, eval, runtime);
+        auto opened = reveal_joined(joined);
+        check_rows("inner-sum-null", collect_valid_rows(opened),
+                   {{1, 12}, {2, 9}});
+    }
+
+    // Case 5: left outer keeps the unmatched left row, and its right column stays null.
+    // left (1,10), (2,20); right (1,7) -> (1,10,7), (2,20,null)
+    {
+        const i64 null_value = std::numeric_limits<i64>::max();
+        std::vector<i64Matrix> Lkey(1), Lother(1), Rkey(1), Rother(1);
+        Lkey[0].resize(2, 1); Lother[0].resize(2, 1);
+        Rkey[0].resize(1, 1); Rother[0].resize(1, 1);
+        Lkey[0](0, 0) = 1; Lkey[0](1, 0) = 2;
+        Lother[0](0, 0) = 10; Lother[0](1, 0) = 20;
+        Rkey[0](0, 0) = 1;
+        Rother[0](0, 0) = 7;
+
+        std::vector<si64Matrix> Ls_key, Ls_other, Rs_key, Rs_other, joined;
+        share_cols(role, runtime, enc, Lkey, Ls_key);
+        share_cols(role, runtime, enc, Lother, Ls_other);
+        share_cols(role, runtime, enc, Rkey, Rs_key);
+        share_cols(role, runtime, enc, Rother, Rs_other);
+
+        JoinOptions opt;
+        opt.left_outer = true;
+        opt.trim_invalid = false;
+        std::vector<JoinAggSpec> spec = {{JoinAggFunc::COPY, 1, 1}};
+        join_agg(role, Ls_key, Ls_other, Rs_key, Rs_other, spec, opt, joined, enc, eval, runtime);
+        auto opened = reveal_joined(joined);
+        check_rows("left-outer-null", collect_valid_rows(opened),
+                   {{1, 10, 7}, {2, 20, null_value}});
+    }
+
+    // Case 6: MIN/MAX ignore null and still see a real 0.
+    // key 1 values {5, 0, null} -> min 0, max 5
+    {
+        const i64 null_value = std::numeric_limits<i64>::max();
+        std::vector<i64Matrix> Lkey(1), Rkey(1), Rother(1);
+        std::vector<i64Matrix> Lother;
+        Lkey[0].resize(1, 1);
+        Rkey[0].resize(3, 1);
+        Rother[0].resize(3, 1);
+        Lkey[0](0, 0) = 1;
+        Rkey[0](0, 0) = 1; Rkey[0](1, 0) = 1; Rkey[0](2, 0) = 1;
+        Rother[0](0, 0) = 5; Rother[0](1, 0) = 0; Rother[0](2, 0) = null_value;
+
+        std::vector<si64Matrix> Ls_key, Ls_other, Rs_key, Rs_other, joined_min, joined_max;
+        share_cols(role, runtime, enc, Lkey, Ls_key);
+        share_cols(role, runtime, enc, Lother, Ls_other);
+        share_cols(role, runtime, enc, Rkey, Rs_key);
+        share_cols(role, runtime, enc, Rother, Rs_other);
+
+        JoinOptions opt;
+        opt.trim_invalid = false;
+        std::vector<JoinAggSpec> spec_min = {{JoinAggFunc::MIN, 1, 1}};
+        join_agg(role, Ls_key, Ls_other, Rs_key, Rs_other, spec_min, opt, joined_min, enc, eval, runtime);
+        check_rows("inner-min-null", collect_valid_rows(reveal_joined(joined_min)),
+                   {{1, 0}});
+
+        std::vector<JoinAggSpec> spec_max = {{JoinAggFunc::MAX, 1, 1}};
+        join_agg(role, Ls_key, Ls_other, Rs_key, Rs_other, spec_max, opt, joined_max, enc, eval, runtime);
+        check_rows("inner-max-null", collect_valid_rows(reveal_joined(joined_max)),
+                   {{1, 5}});
+    }
+
+    return 0;
+}
+
+

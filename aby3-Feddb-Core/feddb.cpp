@@ -5,12 +5,130 @@
 #include "../aby3-GORAM-Core/Basics.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <fstream>
 #include <iomanip>
+#include <thread>
 
 
 using namespace oc;
 using namespace aby3;
+
+static FeddbIoTiming g_feddb_io_timing;
+
+FeddbIoTiming& feddb_io_timing() {
+    return g_feddb_io_timing;
+}
+
+void feddb_reset_io_timing() {
+    g_feddb_io_timing = FeddbIoTiming{};
+    for (int role = 0; role < 3; ++role) {
+        std::string run_file = "./aby3-Feddb-tmpfile/run_time_" + std::to_string(role) + ".txt";
+        std::string io_file = "./aby3-Feddb-tmpfile/io_timing_" + std::to_string(role) + ".txt";
+        std::remove(run_file.c_str());
+        std::remove(io_file.c_str());
+    }
+}
+
+void feddb_add_io_time(const std::string &category, double seconds) {
+    if (category == "create_csv_read") {
+        g_feddb_io_timing.create_csv_read += seconds;
+    } else if (category == "open_csv_write") {
+        g_feddb_io_timing.open_csv_write += seconds;
+    } else if (category == "persist_cipher") {
+        g_feddb_io_timing.persist_cipher += seconds;
+    } else if (category == "read_cipher") {
+        g_feddb_io_timing.read_cipher += seconds;
+    } else if (category == "persist_plain") {
+        g_feddb_io_timing.persist_plain += seconds;
+    } else if (category == "read_plain") {
+        g_feddb_io_timing.read_plain += seconds;
+    }
+}
+
+static bool read_io_timing_snapshot(int role, FeddbIoTiming &timing) {
+    std::string filename = "./aby3-Feddb-tmpfile/io_timing_" + std::to_string(role) + ".txt";
+    std::ifstream ifs(filename);
+    if (!ifs.is_open()) {
+        return false;
+    }
+    ifs >> timing.create_csv_read >> timing.open_csv_write >> timing.persist_cipher
+        >> timing.read_cipher >> timing.persist_plain >> timing.read_plain;
+    return static_cast<bool>(ifs);
+}
+
+void feddb_write_io_timing_snapshot(int role) {
+    std::string filename = "./aby3-Feddb-tmpfile/io_timing_" + std::to_string(role) + ".txt";
+    std::ofstream ofs(filename);
+    if (!ofs.is_open()) {
+        std::cerr << "Error: Unable to open file " << filename << " for writing io timing" << std::endl;
+        return;
+    }
+    ofs << std::fixed << std::setprecision(9);
+    ofs << g_feddb_io_timing.create_csv_read << " "
+        << g_feddb_io_timing.open_csv_write << " "
+        << g_feddb_io_timing.persist_cipher << " "
+        << g_feddb_io_timing.read_cipher << " "
+        << g_feddb_io_timing.persist_plain << " "
+        << g_feddb_io_timing.read_plain << std::endl;
+}
+
+static bool read_run_time_snapshot(int role, double &run_time) {
+    std::string filename = "./aby3-Feddb-tmpfile/run_time_" + std::to_string(role) + ".txt";
+    std::ifstream ifs(filename);
+    if (!ifs.is_open()) {
+        return false;
+    }
+    ifs >> run_time;
+    return static_cast<bool>(ifs);
+}
+
+void feddb_write_run_time_snapshot(int role, double run_time) {
+    std::string filename = "./aby3-Feddb-tmpfile/run_time_" + std::to_string(role) + ".txt";
+    std::ofstream ofs(filename);
+    if (!ofs.is_open()) {
+        std::cerr << "Error: Unable to open file " << filename << " for writing run time" << std::endl;
+        return;
+    }
+    ofs << std::fixed << std::setprecision(9) << run_time << std::endl;
+}
+
+double feddb_aggregate_max_compute_time() {
+    // Wait until all roles finish and write snapshots (shared tmp dir in Mininet).
+    // Must outlive the slowest role; stale files are cleared in feddb_reset_io_timing().
+    constexpr int kMaxAttempts = 600000;  // up to ~100 min at 10 ms
+    for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
+        bool ready = true;
+        double max_compute = 0.0;
+        for (int role = 0; role < 3; ++role) {
+            double run_time = 0.0;
+            FeddbIoTiming io_timing;
+            if (!read_run_time_snapshot(role, run_time) || !read_io_timing_snapshot(role, io_timing)) {
+                ready = false;
+                break;
+            }
+            max_compute = std::max(max_compute, run_time - io_timing.total());
+        }
+        if (ready) {
+            return max_compute;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return 0.0;
+}
+
+void feddb_write_per_role_compute_timing_to_stream(std::ostream &os) {
+    os << std::fixed << std::setprecision(6);
+    for (int role = 0; role < 3; ++role) {
+        double run_time = 0.0;
+        FeddbIoTiming io_timing;
+        if (!read_run_time_snapshot(role, run_time) || !read_io_timing_snapshot(role, io_timing)) {
+            continue;
+        }
+        os << "Role " << role << " Run Time: " << run_time << " s" << std::endl;
+        os << "Role " << role << " IO Time: " << io_timing.total() << " s" << std::endl;
+    }
+}
 
 
 
@@ -180,6 +298,7 @@ void shuffle(int pIdx, std::vector<si64Matrix>& T, std::vector<si64Matrix>& Tres
 
 
 void persist_plain(int pIdx, const std::string &table_name, std::vector<i64Matrix> &T){
+    auto t_start = std::chrono::high_resolution_clock::now();
     std::string filename = "./aby3-Feddb-tmpfile/plain/" + table_name + "_" + std::to_string(pIdx) + ".bin";
 
     FILE* fp = fopen(filename.c_str(), "wb");
@@ -198,10 +317,13 @@ void persist_plain(int pIdx, const std::string &table_name, std::vector<i64Matri
     }
 
     fclose(fp);
+    auto t_end = std::chrono::high_resolution_clock::now();
+    feddb_add_io_time("persist_plain", std::chrono::duration<double>(t_end - t_start).count());
     return;
 }
 
 void read_plain(int pIdx, const std::string &table_name, std::vector<i64Matrix> &T){
+    auto t_start = std::chrono::high_resolution_clock::now();
     std::string filename = "./aby3-Feddb-tmpfile/plain/" + table_name + "_" + std::to_string(pIdx) + ".bin";
 
     FILE* fp = fopen(filename.c_str(), "rb");
@@ -216,6 +338,8 @@ void read_plain(int pIdx, const std::string &table_name, std::vector<i64Matrix> 
     if (cols <= 0 || rows <= 0) {
         T.clear();
         fclose(fp);
+        auto t_end = std::chrono::high_resolution_clock::now();
+        feddb_add_io_time("read_plain", std::chrono::duration<double>(t_end - t_start).count());
         return;
     }
     T.resize(cols);
@@ -226,6 +350,8 @@ void read_plain(int pIdx, const std::string &table_name, std::vector<i64Matrix> 
     }
 
     fclose(fp);
+    auto t_end = std::chrono::high_resolution_clock::now();
+    feddb_add_io_time("read_plain", std::chrono::duration<double>(t_end - t_start).count());
     return;
 }
 
@@ -1384,8 +1510,8 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
     std::vector<si64Matrix> &T_1_auged, std::vector<si64Matrix> &T_2_auged,
     Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime){
     // // 时间测量变量（按需保留，当前禁用）
-    // auto total_start = std::chrono::high_resolution_clock::now();
-    // std::vector<std::pair<std::string, double>> timing_results;
+    auto total_start = std::chrono::high_resolution_clock::now();
+    std::vector<std::pair<std::string, double>> timing_results;
 
     int key_num = T_1_key.size();
     int other_1_num = T_1_other.size();
@@ -1396,7 +1522,7 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
     size_t len2 = T_2_key[0].rows();
 
     //step 1:concatenate T_1 and T_2 & sort
-    // auto t1 = std::chrono::high_resolution_clock::now();
+    auto t1 = std::chrono::high_resolution_clock::now();
         //step 1.1: tid tag
     si64Matrix tid_0(len1, 1),tid_1(len2, 1);
     set_const_share(pIdx, 0, tid_0, enc, eval, runtime);
@@ -1444,31 +1570,43 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
         }
     }
     
-    si64Matrix entry_key_perm(len1+len2, key_num+1);
-    entry_key_perm.mShares[0] = entry_key_si.mShares[0].block(0, entry_key_cols-key_num-1, len1+len2, key_num + 1);
-    entry_key_perm.mShares[1] = entry_key_si.mShares[1].block(0, entry_key_cols-key_num-1, len1+len2, key_num + 1);
+    //0705_test old_start
+    //T_1 rows precede T_2 rows in entry_key_si, so a stable sort on j alone keeps (j, tid) order
+    si64Matrix entry_key_perm(len1+len2, key_num);
+    entry_key_perm.mShares[0] = entry_key_si.mShares[0].block(0, entry_key_cols-key_num, len1+len2, key_num);
+    entry_key_perm.mShares[1] = entry_key_si.mShares[1].block(0, entry_key_cols-key_num, len1+len2, key_num);
     // auto t_step1_assign_end = std::chrono::high_resolution_clock::now();
     // double step1_assign_time = std::chrono::duration<double, std::milli>(t_step1_assign_end - t1).count();
     // timing_results.push_back({"augment_step1.1_assign_before_sort", step1_assign_time});
 
     si64Matrix perm(len1+len2, 1);
-    auto t_genperm_begin = std::chrono::high_resolution_clock::now();
+    //auto t_genperm_begin = std::chrono::high_resolution_clock::now();
     //genPerm(pIdx, entry_key_si, perm, enc, eval, runtime);
     genPerm(pIdx, entry_key_perm, perm, enc, eval, runtime);
     // auto t_genperm_end = std::chrono::high_resolution_clock::now();
-    // double step1_genperm_time = std::chrono::duration<double, std::milli>(t_genperm_end - t1).count();
+    // double step1_genperm_time = std::chrono::duration<double, std::milli>(t_genperm_end - t_genperm_begin).count();
     // timing_results.push_back({"augment_step1.2_genperm", step1_genperm_time});
 
     si64Matrix entry_key_sorted_si(len1+len2, entry_key_cols);
     //auto t_applyperm_begin = std::chrono::high_resolution_clock::now();
     applyPerm(pIdx, perm, entry_key_si, entry_key_sorted_si, enc, eval, runtime);
     // auto t_applyperm_end = std::chrono::high_resolution_clock::now();
-    // double step1_applyperm_time = std::chrono::duration<double, std::milli>(t_applyperm_end - t1).count();
+    // double step1_applyperm_time = std::chrono::duration<double, std::milli>(t_applyperm_end - t_applyperm_begin).count();
     // timing_results.push_back({"augment_step1.3_applyperm", step1_applyperm_time});
-
     int entry_key_bitcount = 64*key_num+64*max_other_num+64;
     sbMatrix entry_key_sorted(len1+len2, entry_key_bitcount);
     arith2bool(pIdx, entry_key_sorted_si, entry_key_sorted, enc, eval, runtime);
+    //0705_test old_end
+
+    //0705_test new_start
+    // int entry_key_bitcount = 64*key_num+64*max_other_num+64;
+    // sbMatrix entry_key(len1+len2, entry_key_bitcount);
+    // sbMatrix entry_key_sorted(len1+len2, entry_key_bitcount);
+    // arith2bool(pIdx, entry_key_si, entry_key, enc, eval, runtime);
+    // odd_even_merge_sort(entry_key, entry_key_sorted, pIdx, enc, eval, runtime);
+    //0705_test new_end
+
+
 
     sbMatrix j_sb(len1+len2, 64*key_num);
     sbMatrix tid_sb(len1+len2, 64);
@@ -1487,14 +1625,15 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
             std::memcpy(j_sb.mShares[s].data() + i * key_num, src_row + max_other_num + 1, key_num * sizeof(i64));
         }
     }
-    // auto t2 = std::chrono::high_resolution_clock::now();
-    // double step1_sort_result_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"augment_step1_perm_sort_result", step1_sort_result_time});
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double step1_sort_result_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"augment_step1_perm_sort_result", step1_sort_result_time});
+    //timing_results.push_back({"augment_step1_odd_even_merge_sort_result", step1_sort_result_time});
 
     //step 2: full-dimension
         //step 2.1: downward scan
-    // t1 = std::chrono::high_resolution_clock::now();
-    // auto t_same_attr_begin = t1;
+    t1 = std::chrono::high_resolution_clock::now();
+    //auto t_same_attr_begin = t1;
     sbMatrix alpha_1(len1+len2, 64), alpha_2(len1+len2, 64);
         //same_attr & not_same_attr:
     sbMatrix false_matrix(1,1);
@@ -1670,12 +1809,12 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
     // double step2_downward_loop_time = std::chrono::duration<double, std::milli>(t_downward_loop_end - t_downward_loop_begin).count();
     // timing_results.push_back({"augment_step2.1_downward_loop", step2_downward_loop_time});
 
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step2_downward_scan_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"augment_step2.1_downward_scan", step2_downward_scan_time});
+    t2 = std::chrono::high_resolution_clock::now();
+    double step2_downward_scan_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"augment_step2.1_downward_scan", step2_downward_scan_time});
 
         //step 2.2: upward scan
-    //t1 = std::chrono::high_resolution_clock::now(); 
+    t1 = std::chrono::high_resolution_clock::now(); 
         //same_inv_attr & not_same_inv_attr:
     sbMatrix same_inv_attr(len1+len2, 1);
     std::memcpy(same_inv_attr.mShares[0].data() , same_attr_partial.mShares[0].data(), (len1+len2-1) * sizeof(same_attr_partial.mShares[0](0, 0)));
@@ -1809,14 +1948,19 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
     }
      
 
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step2_upward_scan_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"augment_step2.2_upward_scan", step2_upward_scan_time});
+    t2 = std::chrono::high_resolution_clock::now();
+    double step2_upward_scan_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"augment_step2.2_upward_scan", step2_upward_scan_time});
 
 
     //step 3: sort by: tid
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
+    //0705_test old_start
     sbMatrix entry_key(len1+len2, entry_key_bitcount+64+64);
+    //0705_test old_end
+    //0705_test new_start
+    // entry_key.resize(len1+len2, entry_key_bitcount+64+64);
+    //0705_test new_end
     entry_key_sorted.resize(len1+len2,entry_key_bitcount+64+64);
 
     for(int i=0; i<len1+len2; i++){
@@ -1842,29 +1986,43 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
 
     }
 
-    //genperm according tid,j,d
-    sbMatrix entry_key_perm_sb(len1+len2, (1+max_other_num+key_num)*64);
+    //0705_test old_start
+    //genperm according tid only: rows are already ordered by j after step 1,
+    //so a stable 1-bit sort on tid yields (tid, j) order
+    // sbMatrix entry_key_perm_sb(len1+len2, (1+max_other_num+key_num)*64);
+    // for(int s = 0; s < 2; ++s) {
+    //     for(size_t i=0; i<len1+len2; i++){
+    //         for(size_t j=2; j<3+max_other_num+key_num; j++){
+    //             entry_key_perm_sb.mShares[s](i, j-2) = entry_key.mShares[s](i, j);
+    //         }
+    //     }
+    // }
+    // genPerm_bool(pIdx, entry_key_perm_sb, perm, enc, eval, runtime);
+    si64Matrix tid_si(len1+len2, 1);
     for(int s = 0; s < 2; ++s) {
-        for(size_t i=0; i<len1+len2; i++){
-            for(size_t j=2; j<3+max_other_num+key_num; j++){
-                entry_key_perm_sb.mShares[s](i, j-2) = entry_key.mShares[s](i, j);
-            }
-        }
+        tid_si.mShares[s] = entry_key_sorted_si.mShares[s].col(max_other_num);
     }
-
-    genPerm_bool(pIdx, entry_key_perm_sb, perm, enc, eval, runtime);
+    genBitPerm(pIdx, tid_si, perm, enc, eval, runtime);
     entry_key_si.resize(len1+len2, 3 + max_other_num + key_num);
     bool2arith(pIdx, entry_key, entry_key_si, enc, eval, runtime);
 
     entry_key_sorted_si.resize(len1+len2, 3 + max_other_num + key_num);
     applyPerm(pIdx, perm, entry_key_si, entry_key_sorted_si, enc, eval, runtime);
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step3_sort_result_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"augment_step3_sort_result", step3_sort_result_time});
+    //0705_test old_end
+
+    //0705_test new_start
+    // si64Matrix entry_key_sorted_si(len1+len2, 3 + max_other_num + key_num);
+    // odd_even_merge_sort(entry_key, entry_key_sorted, pIdx, enc, eval, runtime);
+    // bool2arith(pIdx, entry_key_sorted, entry_key_sorted_si, enc, eval, runtime);
+    //0705_test new_end
+
+    t2 = std::chrono::high_resolution_clock::now();
+    double step3_sort_result_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"augment_step3_sort_result", step3_sort_result_time});
 
 
     //step 4: split T_1 and T_2
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     //拆分直接得到std::vector<si64Matrix> &T_1_auged, std::vector<si64Matrix> &T_2_auged
     T_1_auged.resize(4);
     T_2_auged.resize(4);
@@ -1895,26 +2053,26 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
     T_2_auged[1].mShares[1].block(0, 0, len2, max_other_num) = entry_key_sorted_si.mShares[1].block(len1, 2, len2, max_other_num);
     T_1_auged[0].mShares[1].block(0, 0, len1, key_num) = entry_key_sorted_si.mShares[1].block(0, max_other_num+2, len1, key_num);
     T_2_auged[0].mShares[1].block(0, 0, len2, key_num) = entry_key_sorted_si.mShares[1].block(len1, max_other_num+2, len2, key_num);
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step4_split_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"augment_step4_split", step4_split_time});
-    // auto total_end = std::chrono::high_resolution_clock::now();
-    // double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
-    // timing_results.push_back({"augment_total", total_time});
-    // if (pIdx == 0) {
-    //     std::string filename = "./join_timing_results_role0.txt";
-    //     std::ofstream outFile(filename, std::ios::app);
-    //     if (outFile.is_open()) {
-    //         outFile << "--- augment_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
-    //         outFile << std::fixed << std::setprecision(3);
-    //         for(const auto& result : timing_results) {
-    //             outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
-    //         }
-    //         outFile << "----------------------------------------" << std::endl;
-    //         outFile << std::endl;
-    //         outFile.close();
-    //     }
-    // }
+    t2 = std::chrono::high_resolution_clock::now();
+    double step4_split_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"augment_step4_split", step4_split_time});
+    auto total_end = std::chrono::high_resolution_clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+    timing_results.push_back({"augment_total", total_time});
+    if (pIdx == 0) {
+        std::string filename = "./join_timing_results_role0.txt";
+        std::ofstream outFile(filename, std::ios::app);
+        if (outFile.is_open()) {
+            outFile << "--- augment_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
+            outFile << std::fixed << std::setprecision(3);
+            for(const auto& result : timing_results) {
+                outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
+            }
+            outFile << "----------------------------------------" << std::endl;
+            outFile << std::endl;
+            outFile.close();
+        }
+    }
 
 
     return;
@@ -2801,15 +2959,15 @@ void oblivious_expand(int pIdx, std::vector<si64Matrix> &T, std::vector<sbMatrix
     i64Matrix &s_plain,
     aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime){
     // // 时间测量变量（按需保留，当前禁用）
-    // auto total_start = std::chrono::high_resolution_clock::now();
-    // std::vector<std::pair<std::string, double>> timing_results;
+    auto total_start = std::chrono::high_resolution_clock::now();
+    std::vector<std::pair<std::string, double>> timing_results;
     
     int n = T[0].rows();
     int key_num = T[0].cols();
     int max_other_num = T[1].cols();
 
     //step 1: 计算f(x)和s
-    // auto t1 = std::chrono::high_resolution_clock::now();
+    auto t1 = std::chrono::high_resolution_clock::now();
     //alpha的值64bit
     si64Matrix g(n, 1);
     if(tid == 0){
@@ -2850,24 +3008,24 @@ void oblivious_expand(int pIdx, std::vector<si64Matrix> &T, std::vector<sbMatrix
 
     //fx=(not flag) × g_sum；cipher_mul 要求 sbMatrix 的 bitCount==1
     cipher_mul(pIdx, g_sum, not_flag, fx, eval, enc, runtime);
-    // auto t2 = std::chrono::high_resolution_clock::now();
-    // double step1_compute_fx_s_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_expand_step1_compute_fx_s", step1_compute_fx_s_time});
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double step1_compute_fx_s_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_expand_step1_compute_fx_s", step1_compute_fx_s_time});
 
 
     //step 2 obli_distribute
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     sbMatrix A_vector(m, 64*key_num+64*max_other_num+64+64);
     sbMatrix flag_sorted_auged(m, 1);
     oblivious_distribute(pIdx, T, flag, fx, s_plain, A_vector, flag_sorted_auged, enc, eval, runtime);
     int A_vector_i64cols = A_vector.i64Cols();
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step2_obli_distribute_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_expand_step2_obli_distribute", step2_obli_distribute_time});
+    t2 = std::chrono::high_resolution_clock::now();
+    double step2_obli_distribute_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_expand_step2_obli_distribute", step2_obli_distribute_time});
 
 
     //step 3 fill down
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     // sbMatrix 第二参数是 bitCount，需 64*A_vector_i64cols 才能容纳 A_vector_i64cols 个 i64
     int A_vector_bitcount = 64 * A_vector_i64cols;
     sbMatrix px_vector(1, A_vector_bitcount);
@@ -2937,26 +3095,26 @@ void oblivious_expand(int pIdx, std::vector<si64Matrix> &T, std::vector<sbMatrix
         std::memcpy(A[0].mShares[0].data() + i*key_num, A_vector.mShares[0].data() + i*A_vector_i64cols + 2 + max_other_num, key_num*sizeof(A_vector.mShares[0](i, 0)));
         std::memcpy(A[0].mShares[1].data() + i*key_num, A_vector.mShares[1].data() + i*A_vector_i64cols + 2 + max_other_num, key_num*sizeof(A_vector.mShares[1](i, 0)));
     }
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step3_fill_down_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_expand_step3_fill_down", step3_fill_down_time});
-    // auto total_end = std::chrono::high_resolution_clock::now();
-    // double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
-    // timing_results.push_back({"oblivious_expand_total", total_time});
-    // if (pIdx == 0) {
-    //     std::string filename = "./join_timing_results_role0.txt";
-    //     std::ofstream outFile(filename, std::ios::app);
-    //     if (outFile.is_open()) {
-    //         outFile << "--- oblivious_expand Internal Timing (Role " << pIdx << ") ---" << std::endl;
-    //         outFile << std::fixed << std::setprecision(3);
-    //         for(const auto& result : timing_results) {
-    //             outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
-    //         }
-    //         outFile << "----------------------------------------" << std::endl;
-    //         outFile << std::endl;
-    //         outFile.close();
-    //     }
-    // }
+    t2 = std::chrono::high_resolution_clock::now();
+    double step3_fill_down_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_expand_step3_fill_down", step3_fill_down_time});
+    auto total_end = std::chrono::high_resolution_clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+    timing_results.push_back({"oblivious_expand_total", total_time});
+    if (pIdx == 0) {
+        std::string filename = "./join_timing_results_role0.txt";
+        std::ofstream outFile(filename, std::ios::app);
+        if (outFile.is_open()) {
+            outFile << "--- oblivious_expand Internal Timing (Role " << pIdx << ") ---" << std::endl;
+            outFile << std::fixed << std::setprecision(3);
+            for(const auto& result : timing_results) {
+                outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
+            }
+            outFile << "----------------------------------------" << std::endl;
+            outFile << std::endl;
+            outFile.close();
+        }
+    }
 
     return ;
 }
@@ -3213,8 +3371,8 @@ void oblivious_distribute(int pIdx, std::vector<si64Matrix> &T_prime, sbMatrix &
     sbMatrix &A_vector, sbMatrix &flag_sorted_auged,
     Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime){
     // // 时间测量变量（按需保留，当前禁用）
-    // auto total_start = std::chrono::high_resolution_clock::now();
-    // std::vector<std::pair<std::string, double>> timing_results;
+    auto total_start = std::chrono::high_resolution_clock::now();
+    std::vector<std::pair<std::string, double>> timing_results;
     
     int n = T_prime[0].rows();
     i64 m = s_plain(0, 0);
@@ -3223,7 +3381,7 @@ void oblivious_distribute(int pIdx, std::vector<si64Matrix> &T_prime, sbMatrix &
     int max_other_num = T_prime[1].cols();
 
     //step 1: sort T_prime
-    // auto t1 = std::chrono::high_resolution_clock::now();
+    auto t1 = std::chrono::high_resolution_clock::now();
 
     //flag->si64
     si64Matrix flag_si64(n, 1);
@@ -3253,26 +3411,26 @@ void oblivious_distribute(int pIdx, std::vector<si64Matrix> &T_prime, sbMatrix &
 
     
     si64Matrix perm(n, 1);
-    //perm according flag,fx
-    si64Matrix entry_key_perm_si(n, 2);
-    entry_key_perm_si.mShares[0].col(0) = entry_key_si.mShares[0].block(0, entry_key_cols-2, n, 1);
-    entry_key_perm_si.mShares[0].col(1) = entry_key_si.mShares[0].block(0, entry_key_cols-1, n, 1);
-    entry_key_perm_si.mShares[1].col(0) = entry_key_si.mShares[1].block(0, entry_key_cols-2, n, 1);
-    entry_key_perm_si.mShares[1].col(1) = entry_key_si.mShares[1].block(0, entry_key_cols-1, n, 1);
-
-    //genPerm(pIdx, entry_key_si, perm, enc, eval, runtime);
-    genPerm(pIdx, entry_key_perm_si, perm, enc, eval, runtime);
+    //perm according flag only: fx of flag=0 rows is already strictly increasing in input order,
+    //so a stable 1-bit sort on flag equals sorting by (flag, fx)
+    // si64Matrix entry_key_perm_si(n, 2);
+    // entry_key_perm_si.mShares[0].col(0) = entry_key_si.mShares[0].block(0, entry_key_cols-2, n, 1);
+    // entry_key_perm_si.mShares[0].col(1) = entry_key_si.mShares[0].block(0, entry_key_cols-1, n, 1);
+    // entry_key_perm_si.mShares[1].col(0) = entry_key_si.mShares[1].block(0, entry_key_cols-2, n, 1);
+    // entry_key_perm_si.mShares[1].col(1) = entry_key_si.mShares[1].block(0, entry_key_cols-1, n, 1);
+    // genPerm(pIdx, entry_key_perm_si, perm, enc, eval, runtime);
+    genBitPerm(pIdx, flag_si64, perm, enc, eval, runtime);
     si64Matrix entry_key_sorted_si(n, entry_key_cols);
     applyPerm(pIdx, perm, entry_key_si, entry_key_sorted_si, enc, eval, runtime);
-    // auto t2 = std::chrono::high_resolution_clock::now();
-    // double step1_sort_T_prime_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_distribute_step1_sort_T_prime", step1_sort_T_prime_time});
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double step1_sort_T_prime_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_distribute_step1_sort_T_prime", step1_sort_T_prime_time});
 
 
 
     //step 2 填充空值得到A_vector, fx_sorted_auged, flag_sorted_auged
     //flag_sorted_auged_si(m, 1), fx_sorted_auged_si(m, 1);
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     sbMatrix entry_key_sorted_sb(n, 64*entry_key_cols);
     arith2bool(pIdx, entry_key_sorted_si, entry_key_sorted_sb, enc, eval, runtime);
     
@@ -3301,12 +3459,12 @@ void oblivious_distribute(int pIdx, std::vector<si64Matrix> &T_prime, sbMatrix &
             std::memcpy(A_vector_concat.mShares[s].data(), entry_key_sorted_sb.mShares[s].data(), m * entry_key_cols * sizeof(i64));
         }
     }
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step2_fill_null_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_distribute_step2_fill_null", step2_fill_null_time});
+    t2 = std::chrono::high_resolution_clock::now();
+    double step2_fill_null_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_distribute_step2_fill_null", step2_fill_null_time});
 
     //step 3: distribute loop
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     // 计算 j = 2^⌈log₂(m)⌉ - 1
     i64 step_size;
     i64 power = static_cast<i64>(std::ceil(std::log2(m)))-1;
@@ -3447,26 +3605,26 @@ void oblivious_distribute(int pIdx, std::vector<si64Matrix> &T_prime, sbMatrix &
             flag_sorted_auged.mShares[s](i, 0) = A_vector_concat.mShares[s](i, key_num+max_other_num+3);
         }
     }
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step3_distribute_loop_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_distribute_step3_distribute_loop", step3_distribute_loop_time});
-    // auto total_end = std::chrono::high_resolution_clock::now();
-    // double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
-    // timing_results.push_back({"oblivious_distribute_total", total_time});
-    // if (pIdx == 0) {
-    //     std::string filename = "./join_timing_results_role0.txt";
-    //     std::ofstream outFile(filename, std::ios::app);
-    //     if (outFile.is_open()) {
-    //         outFile << "--- oblivious_distribute Internal Timing (Role " << pIdx << ") ---" << std::endl;
-    //         outFile << std::fixed << std::setprecision(3);
-    //         for(const auto& result : timing_results) {
-    //             outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
-    //         }
-    //         outFile << "----------------------------------------" << std::endl;
-    //         outFile << std::endl;
-    //         outFile.close();
-    //     }
-    // }
+    t2 = std::chrono::high_resolution_clock::now();
+    double step3_distribute_loop_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_distribute_step3_distribute_loop", step3_distribute_loop_time});
+    auto total_end = std::chrono::high_resolution_clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+    timing_results.push_back({"oblivious_distribute_total", total_time});
+    if (pIdx == 0) {
+        std::string filename = "./join_timing_results_role0.txt";
+        std::ofstream outFile(filename, std::ios::app);
+        if (outFile.is_open()) {
+            outFile << "--- oblivious_distribute Internal Timing (Role " << pIdx << ") ---" << std::endl;
+            outFile << std::fixed << std::setprecision(3);
+            for(const auto& result : timing_results) {
+                outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
+            }
+            outFile << "----------------------------------------" << std::endl;
+            outFile << std::endl;
+            outFile.close();
+        }
+    }
         
         return;
     }
@@ -3829,15 +3987,15 @@ void oblivious_distribute(int pIdx, std::vector<sbMatrix> &T_prime, sbMatrix &fl
 void align_table(int pIdx, std::vector<sbMatrix> &T, std::vector<si64Matrix> &T_aligned,
     Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime){
     // // 时间测量变量（按需保留，当前禁用）
-    // auto total_start = std::chrono::high_resolution_clock::now();
-    // std::vector<std::pair<std::string, double>> timing_results;
+    auto total_start = std::chrono::high_resolution_clock::now();
+    std::vector<std::pair<std::string, double>> timing_results;
     
     int m=T[0].rows();
     int key_num = T[0].i64Cols();
     int max_other_num = T[1].i64Cols();
 
     //step 1: set e.ii
-    // auto t1 = std::chrono::high_resolution_clock::now();
+    auto t1 = std::chrono::high_resolution_clock::now();
 
         //step 1.1 same_attr
     sbMatrix false_matrix(1,1);
@@ -3957,12 +4115,12 @@ void align_table(int pIdx, std::vector<sbMatrix> &T, std::vector<si64Matrix> &T_
     si64Matrix q_mod_mul_alpha2(m, 1);
     cipher_mul(pIdx, q_mod_alpha1, alpha_2_si, q_mod_mul_alpha2, eval, enc, runtime);
     ii_si = q_div_alpha1_si + q_mod_mul_alpha2;
-    // auto t2 = std::chrono::high_resolution_clock::now();
-    // double step1_set_e_ii_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"align_table_step1_set_e_ii", step1_set_e_ii_time});
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double step1_set_e_ii_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"align_table_step1_set_e_ii", step1_set_e_ii_time});
 
     //step 2:permsort(si)
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     //sort by T[0] ii_si T[1]
     si64Matrix entry_key(m, 1+key_num+max_other_num);
     //T[1]
@@ -3976,13 +4134,25 @@ void align_table(int pIdx, std::vector<sbMatrix> &T, std::vector<si64Matrix> &T_
     entry_key.mShares[1].block(0, 1+max_other_num, m, key_num) = concat_all_si.mShares[1].block(0, 3, m, key_num);
 
     si64Matrix entry_key_sorted(m, 1+key_num+max_other_num), perm(m, 1);
-    si64Matrix entry_key_perm(m, key_num+1);
-    entry_key_perm.mShares[0].block(0, 0, m, 1) = entry_key.mShares[0].block(0, max_other_num, m, 1);
-    entry_key_perm.mShares[1].block(0, 0, m, 1) = entry_key.mShares[1].block(0, max_other_num, m, 1);
-    entry_key_perm.mShares[0].block(0, 1, m, key_num) = entry_key.mShares[0].block(0, 1+max_other_num, m, key_num);
-    entry_key_perm.mShares[1].block(0, 1, m, key_num) = entry_key.mShares[1].block(0, 1+max_other_num, m, key_num);
-    
-    genPerm(pIdx, entry_key_perm, perm, enc, eval, runtime);
+    // si64Matrix entry_key_perm(m, key_num+1);
+    // entry_key_perm.mShares[0].block(0, 0, m, 1) = entry_key.mShares[0].block(0, max_other_num, m, 1);
+    // entry_key_perm.mShares[1].block(0, 0, m, 1) = entry_key.mShares[1].block(0, max_other_num, m, 1);
+    // entry_key_perm.mShares[0].block(0, 1, m, key_num) = entry_key.mShares[0].block(0, 1+max_other_num, m, key_num);
+    // entry_key_perm.mShares[1].block(0, 1, m, key_num) = entry_key.mShares[1].block(0, 1+max_other_num, m, key_num);
+    // genPerm(pIdx, entry_key_perm, perm, enc, eval, runtime);
+
+    //rows of the same j are contiguous and start at row (p - q), so the sorted position is p - q + ii
+    perm = ii_si - q_si;
+    i64Matrix row_idx(m, 1);
+    for(int i=0; i<m; i++){
+        row_idx(i, 0) = i;
+    }
+    //public constant is added to share x0, held as mShares[0] by P0 and mShares[1] by P1
+    if(pIdx == 0){
+        perm.mShares[0] += row_idx;
+    }else if(pIdx == 1){
+        perm.mShares[1] += row_idx;
+    }
     applyPerm(pIdx, perm, entry_key, entry_key_sorted, enc, eval, runtime);
     
     T_aligned.resize(2);
@@ -3992,26 +4162,26 @@ void align_table(int pIdx, std::vector<sbMatrix> &T, std::vector<si64Matrix> &T_
     T_aligned[0].mShares[1].block(0, 0, m, key_num) = entry_key_sorted.mShares[1].block(0, 1+max_other_num, m, key_num);
     T_aligned[1].mShares[0].block(0, 0, m, max_other_num) = entry_key_sorted.mShares[0].block(0, 0, m, max_other_num);
     T_aligned[1].mShares[1].block(0, 0, m, max_other_num) = entry_key_sorted.mShares[1].block(0, 0, m, max_other_num);
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double step2_sort_j_ii_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"align_table_step2_sort_j_ii", step2_sort_j_ii_time});
-    // auto total_end = std::chrono::high_resolution_clock::now();
-    // double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
-    // timing_results.push_back({"align_table_total", total_time});
-    // if (pIdx == 0) {
-    //     std::string filename = "./join_timing_results_role0.txt";
-    //     std::ofstream outFile(filename, std::ios::app);
-    //     if (outFile.is_open()) {
-    //         outFile << "--- align_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
-    //         outFile << std::fixed << std::setprecision(3);
-    //         for(const auto& result : timing_results) {
-    //             outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
-    //         }
-    //         outFile << "----------------------------------------" << std::endl;
-    //         outFile << std::endl;
-    //         outFile.close();
-    //     }
-    // }
+    t2 = std::chrono::high_resolution_clock::now();
+    double step2_sort_j_ii_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"align_table_step2_sort_j_ii", step2_sort_j_ii_time});
+    auto total_end = std::chrono::high_resolution_clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+    timing_results.push_back({"align_table_total", total_time});
+    if (pIdx == 0) {
+        std::string filename = "./join_timing_results_role0.txt";
+        std::ofstream outFile(filename, std::ios::app);
+        if (outFile.is_open()) {
+            outFile << "--- align_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
+            outFile << std::fixed << std::setprecision(3);
+            for(const auto& result : timing_results) {
+                outFile << "  " << result.first << ": " << result.second << " ms" << std::endl;
+            }
+            outFile << "----------------------------------------" << std::endl;
+            outFile << std::endl;
+            outFile.close();
+        }
+    }
 
         return ;
     }
@@ -4281,8 +4451,8 @@ void join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matrix> &T
      std::vector<si64Matrix> &T_joined,
     Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime){
     // // 时间测量变量（按需保留，当前禁用）
-    // auto total_start = std::chrono::high_resolution_clock::now();
-    // std::vector<std::pair<std::string, double>> timing_results;
+    auto total_start = std::chrono::high_resolution_clock::now();
+    std::vector<std::pair<std::string, double>> timing_results;
     
     int key_num = T_1_key.size();
     int other_1_num = T_1_other.size();
@@ -4290,42 +4460,42 @@ void join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matrix> &T
     int max_other_num = std::max(other_1_num, other_2_num);
     
     // // 测量 augment_table 时间
-    // auto t1 = std::chrono::high_resolution_clock::now();
+    auto t1 = std::chrono::high_resolution_clock::now();
     std::vector<si64Matrix> T_1_auged(4),T_2_auged(4);
     augment_table(pIdx, T_1_key, T_1_other, T_2_key, T_2_other, T_1_auged, T_2_auged, enc, eval, runtime);
-    // auto t2 = std::chrono::high_resolution_clock::now();
-    // double augment_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"augment_table", augment_time});
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double augment_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"augment_table", augment_time});
  
     // // 测量 oblivious_expand (T_1) 时间
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     std::vector<sbMatrix> T_1_expanded(4);
     i64Matrix output_size(1, 1);
     oblivious_expand(pIdx, T_1_auged,  T_1_expanded, 0, output_size, enc, eval, runtime);
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double expand_t1_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_expand_T1", expand_t1_time});
+    t2 = std::chrono::high_resolution_clock::now();
+    double expand_t1_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_expand_T1", expand_t1_time});
     
     // // 测量 oblivious_expand (T_2) 时间
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     std::vector<sbMatrix> T_2_expanded(4);
     oblivious_expand(pIdx, T_2_auged,  T_2_expanded, 1, output_size, enc, eval, runtime);
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double expand_t2_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"oblivious_expand_T2", expand_t2_time});
+    t2 = std::chrono::high_resolution_clock::now();
+    double expand_t2_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"oblivious_expand_T2", expand_t2_time});
     
     i64 m = output_size(0, 0);
 
     // // 测量 align_table 时间
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     std::vector<si64Matrix> T_2_aligned(2);
     align_table(pIdx,T_2_expanded, T_2_aligned, enc, eval, runtime);
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double align_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"align_table", align_time});
+    t2 = std::chrono::high_resolution_clock::now();
+    double align_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"align_table", align_time});
 
     // // 测量 concat join 时间
-    // t1 = std::chrono::high_resolution_clock::now();
+    t1 = std::chrono::high_resolution_clock::now();
     T_joined.resize(key_num+other_1_num+other_2_num);
     for(size_t i=0; i<key_num+other_1_num+other_2_num; i++){
         T_joined[i].resize(m, 1);
@@ -4362,28 +4532,589 @@ void join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matrix> &T
         T_joined[i+key_num+other_1_num].mShares[0].block(0, 0, m, 1) = T_2_aligned[1].mShares[0].block(0, max_other_num-i-1, m, 1);
         T_joined[i+key_num+other_1_num].mShares[1].block(0, 0, m, 1) = T_2_aligned[1].mShares[1].block(0, max_other_num-i-1, m, 1);
     }
-    // t2 = std::chrono::high_resolution_clock::now();
-    // double concat_join_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    // timing_results.push_back({"concat_join", concat_join_time});
-    // auto total_end = std::chrono::high_resolution_clock::now();
-    // double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
-    // timing_results.push_back({"total", total_time});
-    // if (pIdx == 0) {
-    //     std::string filename = "./join_timing_results_role0.txt";
-    //     std::ofstream outFile(filename, std::ios::app);
-    //     if (outFile.is_open()) {
-    //         outFile << "========== Join Function Timing (Role " << pIdx << ") ==========" << std::endl;
-    //         outFile << std::fixed << std::setprecision(3);
-    //         for(const auto& result : timing_results) {
-    //             outFile << result.first << ": " << result.second << " ms" << std::endl;
-    //         }
-    //         outFile << "================================================" << std::endl;
-    //         outFile << std::endl;
-    //         outFile.close();
-    //     }
-    // }
+    t2 = std::chrono::high_resolution_clock::now();
+    double concat_join_time = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    timing_results.push_back({"concat_join", concat_join_time});
+    auto total_end = std::chrono::high_resolution_clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+    timing_results.push_back({"total", total_time});
+    if (pIdx == 0) {
+        std::string filename = "./join_timing_results_role0.txt";
+        std::ofstream outFile(filename, std::ios::app);
+        if (outFile.is_open()) {
+            outFile << "========== Join Function Timing (Role " << pIdx << ") ==========" << std::endl;
+            outFile << std::fixed << std::setprecision(3);
+            for(const auto& result : timing_results) {
+                outFile << result.first << ": " << result.second << " ms" << std::endl;
+            }
+            outFile << "================================================" << std::endl;
+            outFile << std::endl;
+            outFile.close();
+        }
+    }
 
     return ;
+}
+
+
+namespace {
+
+void ja_resize_zero(si64Matrix &col, int n) {
+    col.resize(n, 1);
+    col.mShares[0].setZero();
+    col.mShares[1].setZero();
+}
+
+void ja_pad(si64Matrix &col, int new_n) {
+    int old_n = (int)col.rows();
+    if (old_n == new_n) {
+        return;
+    }
+    col.mShares[0].conservativeResize(new_n, 1);
+    col.mShares[1].conservativeResize(new_n, 1);
+    if (new_n > old_n) {
+        col.mShares[0].block(old_n, 0, new_n - old_n, 1).setZero();
+        col.mShares[1].block(old_n, 0, new_n - old_n, 1).setZero();
+    }
+}
+
+void ja_truncate(si64Matrix &col, int new_n) {
+    if ((int)col.rows() == new_n) {
+        return;
+    }
+    col.mShares[0].conservativeResize(new_n, 1);
+    col.mShares[1].conservativeResize(new_n, 1);
+}
+
+si64Matrix ja_slice(const si64Matrix &col, int start, int len) {
+    si64Matrix out(len, 1);
+    out.mShares[0] = col.mShares[0].block(start, 0, len, 1);
+    out.mShares[1] = col.mShares[1].block(start, 0, len, 1);
+    return out;
+}
+
+void ja_put_slice(si64Matrix &col, int start, const si64Matrix &src) {
+    const int len = (int)src.rows();
+    col.mShares[0].block(start, 0, len, 1) = src.mShares[0];
+    col.mShares[1].block(start, 0, len, 1) = src.mShares[1];
+}
+
+void ja_copy_col(si64Matrix &dst, const si64Matrix &src) {
+    dst.resize(src.rows(), 1);
+    dst.mShares[0] = src.mShares[0];
+    dst.mShares[1] = src.mShares[1];
+}
+
+void ja_eq_arith(int pIdx, si64Matrix &a, si64Matrix &b, si64Matrix &out,
+                 Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    sbMatrix eq_b(a.rows(), 1);
+    cipher_eq(pIdx, a, b, eq_b, eval, runtime);
+    out.resize(a.rows(), 1);
+    bool2arith(pIdx, eq_b, out, enc, eval, runtime);
+}
+
+// Rows [start, start+len) of each column, side by side.
+// eMatrix is row-major, so cipher_eq's bit for row r, column c is at r * k + c.
+void ja_pack_rows(const std::vector<si64Matrix *> &cols, int start, int len, si64Matrix &packed) {
+    const int k = (int)cols.size();
+    packed.resize(len, k);
+    for (int j = 0; j < k; ++j) {
+        packed.mShares[0].col(j) = cols[j]->mShares[0].block(start, 0, len, 1);
+        packed.mShares[1].col(j) = cols[j]->mShares[1].block(start, 0, len, 1);
+    }
+}
+
+// Same shape as group_by_common: one cipher_eq, boolean AND across the columns
+// of each row, then a single bool2arith. out[i] = 1 iff every column matches.
+void ja_rows_all_eq(int pIdx, si64Matrix &a, si64Matrix &b, si64Matrix &out,
+                    Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    const int len = (int)a.rows();
+    const int k = (int)a.cols();
+    sbMatrix eq_flat;
+    cipher_eq(pIdx, a, b, eq_flat, eval, runtime);
+
+    sbMatrix row_eq(len, 1);
+    for (int s = 0; s < 2; ++s) {
+        for (int r = 0; r < len; ++r) {
+            row_eq.mShares[s](r, 0) = eq_flat.mShares[s](r * k, 0);
+        }
+    }
+    for (int c = 1; c < k; ++c) {
+        sbMatrix col_eq(len, 1);
+        for (int s = 0; s < 2; ++s) {
+            for (int r = 0; r < len; ++r) {
+                col_eq.mShares[s](r, 0) = eq_flat.mShares[s](r * k + c, 0);
+            }
+        }
+        sbMatrix nxt(len, 1);
+        bool_cipher_and(pIdx, row_eq, col_eq, nxt, enc, eval, runtime);
+        row_eq = nxt;
+    }
+    out.resize(len, 1);
+    bool2arith(pIdx, row_eq, out, enc, eval, runtime);
+}
+
+// All key columns equal between slice [0, len) and slice [off, off+len).
+void ja_keys_eq_offset(int pIdx, const std::vector<si64Matrix *> &keys, int off, int len,
+                       si64Matrix &out, const si64Matrix &ones,
+                       Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    if (keys.empty() || len <= 0) {
+        out = ja_slice(ones, 0, std::max(len, 0));
+        return;
+    }
+    si64Matrix a, b;
+    ja_pack_rows(keys, 0, len, a);
+    ja_pack_rows(keys, off, len, b);
+    ja_rows_all_eq(pIdx, a, b, out, enc, eval, runtime);
+}
+
+// Adjacent distinct: uniq[0]=1, uniq[i]=1 iff any key differs from row i-1.
+void ja_distinct(int pIdx, const std::vector<si64Matrix *> &keys, si64Matrix &uniq,
+                 const si64Matrix &ones,
+                 Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    const int n = (int)keys[0]->rows();
+    ja_copy_col(uniq, ones);
+    if (n <= 1) {
+        return;
+    }
+    si64Matrix a, b, same;
+    ja_pack_rows(keys, 0, n - 1, a);
+    ja_pack_rows(keys, 1, n - 1, b);
+    ja_rows_all_eq(pIdx, a, b, same, enc, eval, runtime);
+    si64Matrix diff = ja_slice(ones, 0, n - 1) - same;
+    ja_put_slice(uniq, 1, diff);
+}
+
+void ja_pack(const std::vector<si64Matrix *> &cols, si64Matrix &packed) {
+    const int n = (int)cols[0]->rows();
+    const int c = (int)cols.size();
+    packed.resize(n, c);
+    for (int j = 0; j < c; ++j) {
+        packed.mShares[0].col(j) = cols[j]->mShares[0].col(0);
+        packed.mShares[1].col(j) = cols[j]->mShares[1].col(0);
+    }
+}
+
+void ja_unpack(const si64Matrix &packed, const std::vector<si64Matrix *> &cols) {
+    const int c = (int)cols.size();
+    for (int j = 0; j < c; ++j) {
+        cols[j]->mShares[0].col(0) = packed.mShares[0].col(j);
+        cols[j]->mShares[1].col(0) = packed.mShares[1].col(j);
+    }
+}
+
+void ja_apply_perm(int pIdx, si64Matrix &perm, const std::vector<si64Matrix *> &cols,
+                   Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    if (cols.empty()) {
+        return;
+    }
+    si64Matrix packed, packed_out;
+    ja_pack(cols, packed);
+    applyPerm(pIdx, perm, packed, packed_out, enc, eval, runtime);
+    ja_unpack(packed_out, cols);
+}
+
+// later := later + g * (chosen - later)
+void ja_mux_update(int pIdx, si64Matrix &later, const si64Matrix &g, const si64Matrix &chosen,
+                   Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    si64Matrix diff = chosen - later;
+    si64Matrix delta(later.rows(), 1);
+    cipher_mul(pIdx, g, diff, delta, eval, enc, runtime);
+    later = later + delta;
+}
+
+// cond == 1 selects a; cond == 0 selects b.
+void ja_select(int pIdx, const si64Matrix &cond, const si64Matrix &a, const si64Matrix &b,
+               si64Matrix &out, Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    si64Matrix diff = a - b;
+    si64Matrix delta(cond.rows(), 1);
+    cipher_mul(pIdx, cond, diff, delta, eval, enc, runtime);
+    out = b + delta;
+}
+
+// Null is i64::max. SUM skips it (null+null stays null). MIN/MAX ignore it.
+void ja_null_safe_sum(int pIdx, si64Matrix &later, const si64Matrix &g, const si64Matrix &earlier,
+                      const si64Matrix &nulls, const si64Matrix &ones_s,
+                      Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    si64Matrix earlier_null, later_null;
+    si64Matrix earlier_v = earlier;
+    si64Matrix later_v = later;
+    si64Matrix nulls_v = nulls;
+    ja_eq_arith(pIdx, earlier_v, nulls_v, earlier_null, enc, eval, runtime);
+    ja_eq_arith(pIdx, later_v, nulls_v, later_null, enc, eval, runtime);
+
+    si64Matrix not_earlier = ones_s - earlier_null;
+    si64Matrix not_later = ones_s - later_null;
+    si64Matrix earlier_ok(earlier.rows(), 1), later_ok(later.rows(), 1), both(earlier.rows(), 1);
+    cipher_mul(pIdx, earlier, not_earlier, earlier_ok, eval, enc, runtime);
+    cipher_mul(pIdx, later, not_later, later_ok, eval, enc, runtime);
+    cipher_mul(pIdx, earlier_null, later_null, both, eval, enc, runtime);
+
+    si64Matrix summed = earlier_ok + later_ok;
+    si64Matrix chosen;
+    ja_select(pIdx, both, nulls, summed, chosen, enc, eval, runtime);
+    ja_mux_update(pIdx, later, g, chosen, enc, eval, runtime);
+}
+
+void ja_null_safe_extreme(int pIdx, si64Matrix &later, const si64Matrix &g, const si64Matrix &earlier,
+                          const si64Matrix &nulls, bool take_max,
+                          Sh3Encryptor &enc, Sh3Evaluator &eval, Sh3Runtime &runtime) {
+    si64Matrix raw_max(later.rows(), 1), raw_min(later.rows(), 1);
+    si64Matrix later_v = later;
+    si64Matrix earlier_v = earlier;
+    arith_cipher_max_min_split(pIdx, later_v, earlier_v, raw_max, raw_min, enc, eval, runtime);
+    const si64Matrix &raw = take_max ? raw_max : raw_min;
+
+    si64Matrix earlier_null, later_null;
+    si64Matrix nulls_v = nulls;
+    ja_eq_arith(pIdx, earlier_v, nulls_v, earlier_null, enc, eval, runtime);
+    ja_eq_arith(pIdx, later_v, nulls_v, later_null, enc, eval, runtime);
+
+    si64Matrix if_later_null;
+    ja_select(pIdx, later_null, earlier, raw, if_later_null, enc, eval, runtime);
+    si64Matrix chosen;
+    ja_select(pIdx, earlier_null, later, if_later_null, chosen, enc, eval, runtime);
+    ja_mux_update(pIdx, later, g, chosen, enc, eval, runtime);
+}
+
+struct JaWorkAgg {
+    JoinAggFunc func = JoinAggFunc::COPY;
+    int col = -1;          // payload column; -1 means VALID_TEMP
+    bool use_join_group = false;
+};
+
+}  // namespace
+
+
+void join_agg(int pIdx,
+    std::vector<si64Matrix> &T_left_key, std::vector<si64Matrix> &T_left_other,
+    std::vector<si64Matrix> &T_right_key, std::vector<si64Matrix> &T_right_other,
+    const std::vector<JoinAggSpec> &agg_spec, const JoinOptions &opt,
+    std::vector<si64Matrix> &T_joined,
+    Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime) {
+
+    if (T_left_key.empty() || T_right_key.empty() ||
+        T_left_key.size() != T_right_key.size()) {
+        throw std::runtime_error("join_agg: key columns must be non-empty and aligned");
+    }
+
+    const int k = (int)T_left_key.size();
+    const int lo = (int)T_left_other.size();
+    const int ro = (int)T_right_other.size();
+    const int P = k + lo + ro;
+    const int L = (int)T_left_key[0].rows();
+    const int R = (int)T_right_key[0].rows();
+    const int n = L + R;
+
+    if (L <= 0 || R <= 0) {
+        throw std::runtime_error("join_agg: both tables must have at least one row");
+    }
+    for (int i = 0; i < k; ++i) {
+        if ((int)T_left_key[i].rows() != L || (int)T_right_key[i].rows() != R) {
+            throw std::runtime_error("join_agg: key row counts mismatch");
+        }
+    }
+    for (int i = 0; i < lo; ++i) {
+        if ((int)T_left_other[i].rows() != L) {
+            throw std::runtime_error("join_agg: left_other row count mismatch");
+        }
+    }
+    for (int i = 0; i < ro; ++i) {
+        if ((int)T_right_other[i].rows() != R) {
+            throw std::runtime_error("join_agg: right_other row count mismatch");
+        }
+    }
+    for (const auto &s : agg_spec) {
+        if (s.dst_col < 0 || s.dst_col >= P ||
+            (s.func != JoinAggFunc::COUNT && (s.src_col < 0 || s.src_col >= P))) {
+            throw std::runtime_error("join_agg: agg_spec column index out of range");
+        }
+    }
+
+    // 1) concatenate: payload = [keys | left_other | right_other]
+    // Start from null, then overwrite with the cells each side actually owns.
+    // One sharing is reused for every column; the copies below are local.
+    const i64 null_value = std::numeric_limits<i64>::max();
+    si64Matrix null_col(n, 1);
+    set_const_share(pIdx, null_value, null_col, enc, eval, runtime);
+    std::vector<si64Matrix> payload(P);
+    for (int j = 0; j < P; ++j) {
+        ja_copy_col(payload[j], null_col);
+    }
+    for (int j = 0; j < k; ++j) {
+        ja_put_slice(payload[j], 0, T_left_key[j]);
+        ja_put_slice(payload[j], L, T_right_key[j]);
+    }
+    for (int j = 0; j < lo; ++j) {
+        ja_put_slice(payload[k + j], 0, T_left_other[j]);
+    }
+    for (int j = 0; j < ro; ++j) {
+        ja_put_slice(payload[k + lo + j], L, T_right_other[j]);
+    }
+
+    si64Matrix ones(n, 1);
+    set_const_share(pIdx, 1, ones, enc, eval, runtime);
+
+    si64Matrix valid;
+    ja_copy_col(valid, ones);
+
+    si64Matrix tid;
+    ja_resize_zero(tid, n);
+    ja_put_slice(tid, L, ja_slice(ones, 0, R));
+
+    // 2) sort by (VALID, keys, TID) ascending. genPerm is LSB-radix, last column is MSB.
+    si64Matrix sort_keys(n, k + 2);
+    sort_keys.mShares[0].col(0) = tid.mShares[0].col(0);
+    sort_keys.mShares[1].col(0) = tid.mShares[1].col(0);
+    for (int j = 0; j < k; ++j) {
+        sort_keys.mShares[0].col(1 + j) = payload[k - 1 - j].mShares[0].col(0);
+        sort_keys.mShares[1].col(1 + j) = payload[k - 1 - j].mShares[1].col(0);
+    }
+    sort_keys.mShares[0].col(k + 1) = valid.mShares[0].col(0);
+    sort_keys.mShares[1].col(k + 1) = valid.mShares[1].col(0);
+
+    si64Matrix perm(n, 1);
+    genPerm(pIdx, sort_keys, perm, enc, eval, runtime);
+
+    std::vector<si64Matrix *> perm_cols;
+    perm_cols.reserve(P + 2);
+    for (int j = 0; j < P; ++j) {
+        perm_cols.push_back(&payload[j]);
+    }
+    perm_cols.push_back(&valid);
+    perm_cols.push_back(&tid);
+    ja_apply_perm(pIdx, perm, perm_cols, enc, eval, runtime);
+
+    // 3) distinct over (VALID, keys) — ignore TID, matching ORQ.
+    std::vector<si64Matrix *> group_keys;
+    group_keys.reserve(k + 1);
+    group_keys.push_back(&valid);
+    for (int j = 0; j < k; ++j) {
+        group_keys.push_back(&payload[j]);
+    }
+
+    si64Matrix uniq;
+    ja_distinct(pIdx, group_keys, uniq, ones, enc, eval, runtime);
+
+    // 4) VALID_TEMP from join type.
+    si64Matrix valid_temp(n, 1);
+    if (opt.left_outer && opt.right_outer) {
+        ja_copy_col(valid_temp, valid);
+    } else if (opt.right_outer) {
+        cipher_mul(pIdx, valid, tid, valid_temp, eval, enc, runtime);
+    } else if (opt.left_outer) {
+        si64Matrix tid_and_uniq(n, 1);
+        cipher_mul(pIdx, tid, uniq, tid_and_uniq, eval, enc, runtime);
+        si64Matrix not_tu = ones - tid_and_uniq;
+        cipher_mul(pIdx, valid, not_tu, valid_temp, eval, enc, runtime);
+        if (n > 1) {
+            si64Matrix head = ja_slice(valid_temp, 0, n - 1);
+            si64Matrix tid_head = ja_slice(tid, 0, n - 1);
+            si64Matrix uniq_next = ja_slice(uniq, 1, n - 1);
+            si64Matrix prod(n - 1, 1);
+            cipher_mul(pIdx, tid_head, uniq_next, prod, eval, enc, runtime);
+            si64Matrix or_v = tid_head + uniq_next - prod;
+            si64Matrix head2(n - 1, 1);
+            cipher_mul(pIdx, head, or_v, head2, eval, enc, runtime);
+            ja_put_slice(valid_temp, 0, head2);
+        }
+    } else {
+        si64Matrix not_uniq = ones - uniq;
+        cipher_mul(pIdx, valid, not_uniq, valid_temp, eval, enc, runtime);
+    }
+
+    // 5) Build the aggregation worklist (user specs + internal VALID/COPY on VALID_TEMP).
+    std::vector<JaWorkAgg> work;
+    work.reserve(agg_spec.size() + 2);
+    bool has_real_agg = false;
+    bool has_noncopy = false;
+    for (const auto &s : agg_spec) {
+        JaWorkAgg w;
+        w.func = s.func;
+        w.col = s.dst_col;
+        w.use_join_group = (s.func == JoinAggFunc::COPY);
+        if (s.func != JoinAggFunc::COPY) {
+            has_real_agg = true;
+            has_noncopy = true;
+        }
+        work.push_back(w);
+    }
+    if (!opt.right_outer) {
+        JaWorkAgg w;
+        w.func = JoinAggFunc::COPY;
+        w.col = -1;
+        w.use_join_group = false; // VALID aggregator: AND within same table-id
+        has_noncopy = true;
+        work.push_back(w);
+    }
+    if (opt.anti) {
+        JaWorkAgg w;
+        w.func = JoinAggFunc::COPY;
+        w.col = -1;
+        w.use_join_group = true;
+        work.push_back(w);
+    }
+
+    // Snapshot src columns before dest init, then pad.
+    std::vector<si64Matrix> src_snapshot(agg_spec.size());
+    for (size_t i = 0; i < agg_spec.size(); ++i) {
+        if (agg_spec[i].func == JoinAggFunc::COUNT) {
+            continue;
+        }
+        ja_copy_col(src_snapshot[i], payload[agg_spec[i].src_col]);
+    }
+
+    const int N = (int)roundUpToPowerOfTwo((size_t)n);
+    if (N != n) {
+        si64Matrix null_tail(N - n, 1);
+        set_const_share(pIdx, null_value, null_tail, enc, eval, runtime);
+        ja_pad(null_col, N);
+        ja_put_slice(null_col, n, null_tail);
+        for (int j = 0; j < P; ++j) {
+            ja_pad(payload[j], N);
+            ja_put_slice(payload[j], n, null_tail);
+        }
+        // Padded rows stay invalid. Their payload is null, so a real key of 0
+        // does not collide with the padding.
+        ja_pad(valid, N);
+        ja_pad(tid, N);
+        ja_pad(valid_temp, N);
+        ja_pad(ones, N);
+        set_const_share(pIdx, 1, ones, enc, eval, runtime);
+        for (size_t i = 0; i < agg_spec.size(); ++i) {
+            if (agg_spec[i].func == JoinAggFunc::COUNT) {
+                continue;
+            }
+            ja_pad(src_snapshot[i], N);
+            ja_put_slice(src_snapshot[i], n, null_tail);
+        }
+    }
+
+    // Recompute distinct on the padded table (ORQ aggregate.mark_valid).
+    ja_distinct(pIdx, group_keys, uniq, ones, enc, eval, runtime);
+
+    // Init dest columns: COUNT <- table id; others <- src.
+    for (size_t i = 0; i < agg_spec.size(); ++i) {
+        const auto &s = agg_spec[i];
+        if (s.func == JoinAggFunc::COUNT) {
+            ja_copy_col(payload[s.dst_col], tid);
+        } else if (s.src_col != s.dst_col) {
+            ja_copy_col(payload[s.dst_col], src_snapshot[i]);
+        }
+    }
+
+    // 6) Reverse odd-even aggregation tree.
+    int log_size = 0;
+    for (int tmp = N; tmp > 1; tmp >>= 1) {
+        ++log_size;
+    }
+    for (int i = 1; i <= log_size; ++i) {
+        const int d = N / (1 << (log_size - i + 1));
+        const int d_rest = N - d;
+        if (d_rest <= 0) {
+            continue;
+        }
+
+        si64Matrix join_group;
+        ja_keys_eq_offset(pIdx, group_keys, d, d_rest, join_group, ones, enc, eval, runtime);
+
+        si64Matrix group = join_group;
+        if (has_noncopy) {
+            si64Matrix tid_a = ja_slice(tid, 0, d_rest);
+            si64Matrix tid_b = ja_slice(tid, d, d_rest);
+            si64Matrix tid_eq;
+            ja_eq_arith(pIdx, tid_a, tid_b, tid_eq, enc, eval, runtime);
+            si64Matrix g2(d_rest, 1);
+            cipher_mul(pIdx, group, tid_eq, g2, eval, enc, runtime);
+            group = g2;
+        }
+
+        for (const auto &w : work) {
+            const si64Matrix &g = w.use_join_group ? join_group : group;
+            si64Matrix *target = (w.col < 0) ? &valid_temp : &payload[w.col];
+            si64Matrix later = ja_slice(*target, d, d_rest);
+            si64Matrix earlier = ja_slice(*target, 0, d_rest);
+
+            if (w.col < 0 && !w.use_join_group) {
+                // VALID: later = mux(g, later, later AND earlier)
+                si64Matrix land(d_rest, 1);
+                cipher_mul(pIdx, later, earlier, land, eval, enc, runtime);
+                ja_mux_update(pIdx, later, g, land, enc, eval, runtime);
+            } else if (w.func == JoinAggFunc::COPY) {
+                ja_mux_update(pIdx, later, g, earlier, enc, eval, runtime);
+            } else if (w.func == JoinAggFunc::COUNT) {
+                si64Matrix delta(d_rest, 1);
+                cipher_mul(pIdx, g, earlier, delta, eval, enc, runtime);
+                later = later + delta;
+            } else if (w.func == JoinAggFunc::SUM) {
+                si64Matrix null_s = ja_slice(null_col, 0, d_rest);
+                si64Matrix ones_s = ja_slice(ones, 0, d_rest);
+                ja_null_safe_sum(pIdx, later, g, earlier, null_s, ones_s, enc, eval, runtime);
+            } else if (w.func == JoinAggFunc::MAX || w.func == JoinAggFunc::MIN) {
+                si64Matrix null_s = ja_slice(null_col, 0, d_rest);
+                ja_null_safe_extreme(pIdx, later, g, earlier, null_s, w.func == JoinAggFunc::MAX,
+                                     enc, eval, runtime);
+            }
+            ja_put_slice(*target, d, later);
+        }
+    }
+
+    // 7) Unpad, then mark only the last row of each group when a real aggregation ran.
+    if (N != n) {
+        for (int j = 0; j < P; ++j) {
+            ja_truncate(payload[j], n);
+        }
+        ja_truncate(valid, n);
+        ja_truncate(valid_temp, n);
+        ja_truncate(uniq, n);
+        ja_truncate(ones, n);
+    }
+
+    if (has_real_agg && n > 1) {
+        si64Matrix valid_head = ja_slice(valid, 0, n - 1);
+        si64Matrix uniq_next = ja_slice(uniq, 1, n - 1);
+        si64Matrix valid_head2(n - 1, 1);
+        cipher_mul(pIdx, valid_head, uniq_next, valid_head2, eval, enc, runtime);
+        ja_put_slice(valid, 0, valid_head2);
+    }
+
+    // 8) VALID &= VALID_TEMP
+    si64Matrix valid2(n, 1);
+    cipher_mul(pIdx, valid, valid_temp, valid2, eval, enc, runtime);
+    valid = valid2;
+
+    // 9) Optional trim for inner / right-outer: sort VALID desc and keep |R| rows.
+    int out_n = n;
+    if (opt.trim_invalid && !opt.left_outer) {
+        const int w = 64;
+        const int c = std::max(P, 1);
+        if ((i64)R * (c + 2) < (i64)L * (w + c - 1)) {
+            si64Matrix inv_valid = ones - valid;
+            si64Matrix trim_key(n, 1);
+            trim_key.mShares[0] = inv_valid.mShares[0];
+            trim_key.mShares[1] = inv_valid.mShares[1];
+            si64Matrix trim_perm(n, 1);
+            genPerm(pIdx, trim_key, trim_perm, enc, eval, runtime);
+            std::vector<si64Matrix *> trim_cols;
+            for (int j = 0; j < P; ++j) {
+                trim_cols.push_back(&payload[j]);
+            }
+            trim_cols.push_back(&valid);
+            ja_apply_perm(pIdx, trim_perm, trim_cols, enc, eval, runtime);
+            out_n = R;
+            for (int j = 0; j < P; ++j) {
+                ja_truncate(payload[j], out_n);
+            }
+            ja_truncate(valid, out_n);
+        }
+    }
+
+    T_joined.resize(P + 1);
+    for (int j = 0; j < P; ++j) {
+        T_joined[j] = payload[j];
+    }
+    T_joined[P] = valid;
+    return;
 }
 
 
@@ -4522,6 +5253,44 @@ void semi_join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matri
    }
 
 
+// 对单列密文向量 val 做全局 SUM，输出 1×1 的 sum_res。
+// 各方在本地对两个算术份额分量分别做 O(log n) 树形归约后写入 sum_res，无需额外通信。
+void global_sum(int pIdx, si64Matrix &val, si64Matrix &sum_res,
+    Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime){
+    (void)pIdx;
+    (void)enc;
+    (void)eval;
+    (void)runtime;
+
+    sum_res.resize(1, 1);
+    sum_res.mShares[0](0, 0) = 0;
+    sum_res.mShares[1](0, 0) = 0;
+
+    const u64 n = (u64)val.size();
+    if (n == 0) {
+        return;
+    }
+
+    auto tree_reduce_share = [&](const i64* src) -> i64 {
+        std::vector<i64> partial(n);
+        for (u64 i = 0; i < n; i++) {
+            partial[i] = src[i];
+        }
+        for (u64 step = 1; step < n; step <<= 1) {
+            const u64 stride = step << 1;
+            for (u64 i = 0; i + step < n; i += stride) {
+                partial[i] += partial[i + step];
+            }
+        }
+        return partial[0];
+    };
+
+    sum_res.mShares[0](0, 0) = tree_reduce_share(val.mShares[0].data());
+    sum_res.mShares[1](0, 0) = tree_reduce_share(val.mShares[1].data());
+
+    return;
+}
+
 // 计算 SUM(mul_0[i] * mul_1[i]) —— 等价于两条向量的内积。
 //
 // 通信优化的关键观察：ABY3 的乘法协议中，每一方对每个元素先在本地求和
@@ -4596,5 +5365,3 @@ void mul_and_sum(int pIdx, si64Matrix &mul_0, si64Matrix &mul_1, si64Matrix &sum
 
 //     return;
 // }
-
-

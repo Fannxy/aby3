@@ -6,8 +6,173 @@ import matplotlib
 import matplotlib.pyplot as plt
 matplotlib.use('Agg')
 import os
+import sys
+import argparse
 import numpy as np
 import re
+
+
+def _counter_values(counter):
+    """Normalize psutil counter stored in JSON (list/tuple/dict)."""
+    if counter is None:
+        return None
+    if isinstance(counter, dict):
+        return (
+            int(counter.get("bytes_sent", 0)),
+            int(counter.get("bytes_recv", 0)),
+            int(counter.get("dropin", counter.get("dropout", 0))),
+        )
+    if isinstance(counter, (list, tuple)) and len(counter) >= 2:
+        drop = int(counter[6]) if len(counter) > 6 else 0
+        return int(counter[0]), int(counter[1]), drop
+    return None
+
+
+def format_bytes(num_bytes):
+    """Human-readable byte size."""
+    value = float(num_bytes)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024.0 or unit == "TiB":
+            if unit == "B":
+                return f"{int(value)} {unit}"
+            return f"{value:.3f} {unit}"
+        value /= 1024.0
+    return f"{value:.3f} TiB"
+
+
+def get_network_totals(monitor_log):
+    """
+    Compute total traffic from cumulative interface counters in a monitor JSON.
+
+    Returns dict with bytes_sent, bytes_recv, bytes_total, duration_sec, samples,
+    or None if data is insufficient.
+    """
+    if not os.path.exists(monitor_log):
+        return None
+
+    with open(monitor_log, "r") as file:
+        tmp_dict = json.load(file)
+
+    network = tmp_dict.get("network", [])
+    valid = []
+    for time_stamp, counter in network:
+        values = _counter_values(counter)
+        if values is not None:
+            valid.append((float(time_stamp), values))
+
+    if len(valid) < 2:
+        return None
+
+    first_ts, first = valid[0]
+    last_ts, last = valid[-1]
+    bytes_sent = max(0, last[0] - first[0])
+    bytes_recv = max(0, last[1] - first[1])
+    drop_delta = max(0, last[2] - first[2])
+
+    return {
+        "monitor_log": monitor_log,
+        "bytes_sent": bytes_sent,
+        "bytes_recv": bytes_recv,
+        "bytes_total": bytes_sent + bytes_recv,
+        "dropin_delta": drop_delta,
+        "duration_sec": max(0.0, last_ts - first_ts),
+        "samples": len(valid),
+    }
+
+
+def aggregate_network_totals(monitor_logs):
+    """Aggregate per-host monitor logs; sum send/recv across hosts."""
+    per_host = []
+    for monitor_log in monitor_logs:
+        totals = get_network_totals(monitor_log)
+        if totals is not None:
+            per_host.append(totals)
+
+    if not per_host:
+        return None
+
+    return {
+        "hosts": len(per_host),
+        "bytes_sent": sum(item["bytes_sent"] for item in per_host),
+        "bytes_recv": sum(item["bytes_recv"] for item in per_host),
+        "bytes_total": sum(item["bytes_total"] for item in per_host),
+        "dropin_delta": sum(item["dropin_delta"] for item in per_host),
+        "duration_sec": max(item["duration_sec"] for item in per_host),
+        "per_host": per_host,
+    }
+
+
+def format_traffic_summary(aggregate, title="Network traffic summary"):
+    """Format aggregate dict as plain text."""
+    if aggregate is None:
+        return f"{title}\n(no valid monitor data)\n"
+
+    lines = [
+        title,
+        f"  hosts: {aggregate['hosts']}",
+        f"  duration: {aggregate['duration_sec']:.3f} s",
+        f"  total sent (all hosts): {format_bytes(aggregate['bytes_sent'])} ({aggregate['bytes_sent']} bytes)",
+        f"  total recv (all hosts): {format_bytes(aggregate['bytes_recv'])} ({aggregate['bytes_recv']} bytes)",
+        f"  total traffic (sent+recv): {format_bytes(aggregate['bytes_total'])} ({aggregate['bytes_total']} bytes)",
+        f"  recv drop delta (all hosts): {aggregate['dropin_delta']}",
+    ]
+    for item in aggregate.get("per_host", []):
+        host_name = os.path.basename(item["monitor_log"])
+        lines.append(
+            f"    {host_name}: sent={format_bytes(item['bytes_sent'])}, "
+            f"recv={format_bytes(item['bytes_recv'])}, "
+            f"total={format_bytes(item['bytes_total'])}"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def write_traffic_summary(monitor_log, summary_file=None):
+    """Write single-host traffic summary; return totals dict."""
+    totals = get_network_totals(monitor_log)
+    if totals is None:
+        return None
+
+    aggregate = {
+        "hosts": 1,
+        "bytes_sent": totals["bytes_sent"],
+        "bytes_recv": totals["bytes_recv"],
+        "bytes_total": totals["bytes_total"],
+        "dropin_delta": totals["dropin_delta"],
+        "duration_sec": totals["duration_sec"],
+        "per_host": [totals],
+    }
+    text = format_traffic_summary(aggregate, title=f"Traffic summary: {monitor_log}")
+
+    if summary_file:
+        summary_dir = os.path.dirname(summary_file)
+        if summary_dir:
+            os.makedirs(summary_dir, exist_ok=True)
+        with open(summary_file, "w") as file:
+            file.write(text)
+        with open(summary_file.rsplit(".", 1)[0] + ".json", "w") as file:
+            json.dump(aggregate, file, indent=2)
+
+    return aggregate
+
+
+def write_aggregate_traffic_summary(monitor_logs, summary_file, title="Network traffic summary"):
+    """Aggregate multiple monitor JSON files and write text + JSON summary."""
+    aggregate = aggregate_network_totals(monitor_logs)
+    text = format_traffic_summary(aggregate, title=title)
+
+    summary_dir = os.path.dirname(summary_file)
+    if summary_dir:
+        os.makedirs(summary_dir, exist_ok=True)
+
+    with open(summary_file, "w") as file:
+        file.write(text)
+
+    json_path = summary_file.rsplit(".", 1)[0] + ".json"
+    with open(json_path, "w") as file:
+        json.dump(aggregate if aggregate is not None else {}, file, indent=2)
+
+    return aggregate
+
 
 def draw_usage_graph_core(usage_dict, graph_file_name):
     """
@@ -279,3 +444,50 @@ class SystemMonitor:
         self.stop_memory()
         self.stop_network()
         self.output(save_file)
+
+
+def _cli_main():
+    parser = argparse.ArgumentParser(description="Summarize monitor JSON network traffic.")
+    parser.add_argument(
+        "--aggregate-summary",
+        metavar="OUTPUT.txt",
+        help="Write aggregated summary for the listed monitor JSON files.",
+    )
+    parser.add_argument(
+        "--title",
+        default="Network traffic summary",
+        help="Title line in the summary text file.",
+    )
+    parser.add_argument(
+        "monitor_logs",
+        nargs="+",
+        help="One or more monitor JSON files.",
+    )
+    args = parser.parse_args()
+
+    if not args.aggregate_summary:
+        for monitor_log in args.monitor_logs:
+            totals = get_network_totals(monitor_log)
+            if totals is None:
+                print(f"{monitor_log}: no valid network data", file=sys.stderr)
+                continue
+            print(
+                f"{monitor_log}: sent={format_bytes(totals['bytes_sent'])}, "
+                f"recv={format_bytes(totals['bytes_recv'])}, "
+                f"total={format_bytes(totals['bytes_total'])}"
+            )
+        return 0
+
+    aggregate = write_aggregate_traffic_summary(
+        args.monitor_logs, args.aggregate_summary, title=args.title
+    )
+    if aggregate is None:
+        print("ERROR: no valid monitor data to aggregate.", file=sys.stderr)
+        return 1
+
+    print(format_traffic_summary(aggregate, title=args.title), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_cli_main())

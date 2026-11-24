@@ -14,7 +14,7 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 if script_dir not in sys.path:
     sys.path.insert(0, script_dir)
 
-from system_monitor import SystemMonitor, get_usage_dict, draw_usage_graph
+from system_monitor import SystemMonitor, get_usage_dict, draw_usage_graph, write_traffic_summary
 
 def signal_handler(sig, frame):
     """处理停止信号"""
@@ -22,6 +22,19 @@ def signal_handler(sig, frame):
     print(f"\n收到停止信号，正在保存数据...")
     monitor.stop_and_output(output_file)
     print(f"数据已保存到: {output_file}")
+
+    try:
+        traffic_summary = output_file.rsplit(".", 1)[0] + ".traffic.txt"
+        aggregate = write_traffic_summary(output_file, traffic_summary)
+        if aggregate is not None:
+            print(
+                f"通信量: sent={aggregate['bytes_sent']} B, "
+                f"recv={aggregate['bytes_recv']} B, "
+                f"total={aggregate['bytes_total']} B"
+            )
+            print(f"通信量摘要: {traffic_summary}")
+    except Exception as e:
+        print(f"生成通信量摘要时出错: {e}", file=sys.stderr)
     
     # 生成图表
     try:

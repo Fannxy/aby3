@@ -1,0 +1,8 @@
+Traffic summary: ./Monitor/monitor_h3_role2.json
+  hosts: 1
+  duration: 120.233 s
+  total sent (all hosts): 3.766 GiB (4043825202 bytes)
+  total recv (all hosts): 3.516 GiB (3775166418 bytes)
+  total traffic (sent+recv): 7.282 GiB (7818991620 bytes)
+  recv drop delta (all hosts): 0
+    monitor_h3_role2.json: sent=3.766 GiB, recv=3.516 GiB, total=7.282 GiB
