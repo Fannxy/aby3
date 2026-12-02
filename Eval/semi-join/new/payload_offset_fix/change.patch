@@ -1,0 +1,17 @@
+--- before/aby3-Feddb-Core/feddb.cpp
++++ after/aby3-Feddb-Core/feddb.cpp
+@@ -5227,9 +5227,12 @@
+         T_1_vector.mShares[0].block(i * n, 0, n, 1) = T_1_auged[0].mShares[0].col(i);
+         T_1_vector.mShares[1].block(i * n, 0, n, 1) = T_1_auged[0].mShares[1].col(i);
+     }
++    // augment_table reverses and right-aligns payload columns within the
++    // shared width. Skip left padding before selecting this table's payload.
++    const int left_other_offset = static_cast<int>(T_1_auged[1].cols()) - other_1_num;
+     for(int i = 0; i < other_1_num; i++){
+-        T_1_vector.mShares[0].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[0].col(i);
+-        T_1_vector.mShares[1].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[1].col(i);
++        T_1_vector.mShares[0].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[0].col(left_other_offset + i);
++        T_1_vector.mShares[1].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[1].col(left_other_offset + i);
+     }
+     for(int i = 0; i < total_cols; i++){
+         std::memcpy(flag_vector.mShares[0].data() + i * n, flag.mShares[0].data(), n * sizeof(i64));

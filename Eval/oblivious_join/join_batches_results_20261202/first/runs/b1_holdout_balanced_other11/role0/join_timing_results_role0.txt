@@ -1,0 +1,52 @@
+--- augment_table Internal Timing (Role 0) ---
+  augment_step1_perm_sort_result: 1434.075 ms
+  augment_step2.1_downward_scan: 892.227 ms
+  augment_step2.2_upward_scan: 889.601 ms
+  augment_step3_sort_result: 335.954 ms
+  augment_step4_split: 0.195 ms
+  augment_total: 3552.062 ms
+----------------------------------------
+
+--- oblivious_distribute Internal Timing (Role 0) ---
+  oblivious_distribute_step1_sort_T_prime: 12.818 ms
+  oblivious_distribute_step2_fill_null: 16.589 ms
+  oblivious_distribute_step3_distribute_loop: 3439.012 ms
+  oblivious_distribute_total: 3468.427 ms
+----------------------------------------
+
+--- oblivious_expand Internal Timing (Role 0) ---
+  oblivious_expand_step1_compute_fx_s: 19.345 ms
+  oblivious_expand_step2_obli_distribute: 3469.162 ms
+  oblivious_expand_step3_fill_down: 38.518 ms
+  oblivious_expand_total: 3527.031 ms
+----------------------------------------
+
+--- oblivious_distribute Internal Timing (Role 0) ---
+  oblivious_distribute_step1_sort_T_prime: 23.510 ms
+  oblivious_distribute_step2_fill_null: 18.571 ms
+  oblivious_distribute_step3_distribute_loop: 3454.146 ms
+  oblivious_distribute_total: 3496.234 ms
+----------------------------------------
+
+--- oblivious_expand Internal Timing (Role 0) ---
+  oblivious_expand_step1_compute_fx_s: 20.008 ms
+  oblivious_expand_step2_obli_distribute: 3497.468 ms
+  oblivious_expand_step3_fill_down: 37.343 ms
+  oblivious_expand_total: 3554.823 ms
+----------------------------------------
+
+--- align_table Internal Timing (Role 0) ---
+  align_table_step1_set_e_ii: 944.664 ms
+  align_table_step2_sort_j_ii: 5.217 ms
+  align_table_total: 949.884 ms
+----------------------------------------
+
+========== Join Function Timing (Role 0) ==========
+augment_table: 3553.165 ms
+oblivious_expand_T1: 3527.886 ms
+oblivious_expand_T2: 3555.860 ms
+align_table: 957.919 ms
+concat_join: 122.857 ms
+total: 11717.694 ms
+================================================
+

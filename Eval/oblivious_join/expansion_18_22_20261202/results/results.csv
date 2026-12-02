@@ -1,0 +1,6 @@
+batch,base_case_id,variant,case_id,status,L,R,actual_M,historical_M,observed_M,key_cols,left_other_cols,right_other_cols,nonpow2_left_keys,role0_ms,role1_ms,role2_ms,elapsed_ms,verified,validation_s
+second,reference_18_explosion_pow2,12,reference_18_explosion_pow2,passed,32,32,1024,338,1024,1,1,2,0,17398.000313,17347.257315,17345.476126,17398.000313,1,0.26950354501605034
+second,reference_19_explosion_pow2,12,reference_19_explosion_pow2,passed,1024,1024,16384,20100,16384,1,1,2,0,211454.281601,211437.81745,211438.547715,211454.281601,1,0.29440140491351485
+second,reference_20_explosion_pow2,12,reference_20_explosion_pow2,passed,1024,1024,65536,33562,65536,1,1,2,0,831162.263552,831104.021927,831104.239816,831162.263552,1,0.4012408370617777
+second,reference_21_explosion_pow2,12,reference_21_explosion_pow2,passed,2048,2048,32768,8281,32768,1,1,2,0,422397.49359,422350.471716,422349.392335,422397.49359,1,0.44940497702918947
+second,reference_22_explosion_pow2,12,reference_22_explosion_pow2,passed,2048,2048,131072,81979,131072,1,1,2,0,1656820.653243,1656822.39119,1656823.621497,1656823.621497,1,0.4111219020560384

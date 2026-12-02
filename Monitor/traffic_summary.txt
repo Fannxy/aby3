@@ -1,10 +1,10 @@
 ABY3 FedDB traffic summary
   hosts: 3
-  duration: 27.184 s
-  total sent (all hosts): 518.954 MiB (544162709 bytes)
-  total recv (all hosts): 518.959 MiB (544168457 bytes)
-  total traffic (sent+recv): 1.014 GiB (1088331166 bytes)
+  duration: 105.521 s
+  total sent (all hosts): 948.430 MiB (994501384 bytes)
+  total recv (all hosts): 948.439 MiB (994509940 bytes)
+  total traffic (sent+recv): 1.852 GiB (1989011324 bytes)
   recv drop delta (all hosts): 0
-    monitor_h3_role2.json: sent=181.827 MiB, recv=172.343 MiB, total=354.170 MiB
-    monitor_h2_role1.json: sent=172.214 MiB, recv=174.556 MiB, total=346.770 MiB
-    monitor_h1_role0.json: sent=164.913 MiB, recv=172.060 MiB, total=336.973 MiB
+    monitor_h3_role2.json: sent=331.192 MiB, recv=315.545 MiB, total=646.738 MiB
+    monitor_h2_role1.json: sent=315.092 MiB, recv=318.167 MiB, total=633.259 MiB
+    monitor_h1_role0.json: sent=302.146 MiB, recv=314.726 MiB, total=616.872 MiB

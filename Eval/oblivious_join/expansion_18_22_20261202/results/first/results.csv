@@ -1,0 +1,1 @@
+batch,base_case_id,variant,case_id,status,L,R,actual_M,historical_M,observed_M,key_cols,left_other_cols,right_other_cols,nonpow2_left_keys,role0_ms,role1_ms,role2_ms,elapsed_ms,verified,validation_s

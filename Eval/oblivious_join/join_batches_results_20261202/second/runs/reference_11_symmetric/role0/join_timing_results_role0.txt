@@ -1,0 +1,52 @@
+--- augment_table Internal Timing (Role 0) ---
+  augment_step1_perm_sort_result: 40391.753 ms
+  augment_step2.1_downward_scan: 11465.035 ms
+  augment_step2.2_upward_scan: 11457.751 ms
+  augment_step3_sort_result: 2166.418 ms
+  augment_step4_split: 20.309 ms
+  augment_total: 65501.294 ms
+----------------------------------------
+
+--- oblivious_distribute Internal Timing (Role 0) ---
+  oblivious_distribute_step1_sort_T_prime: 393.567 ms
+  oblivious_distribute_step2_fill_null: 481.602 ms
+  oblivious_distribute_step3_distribute_loop: 1619753.399 ms
+  oblivious_distribute_total: 1620628.579 ms
+----------------------------------------
+
+--- oblivious_expand Internal Timing (Role 0) ---
+  oblivious_expand_step1_compute_fx_s: 129.433 ms
+  oblivious_expand_step2_obli_distribute: 1620664.203 ms
+  oblivious_expand_step3_fill_down: 3628.469 ms
+  oblivious_expand_total: 1624422.109 ms
+----------------------------------------
+
+--- oblivious_distribute Internal Timing (Role 0) ---
+  oblivious_distribute_step1_sort_T_prime: 402.082 ms
+  oblivious_distribute_step2_fill_null: 619.490 ms
+  oblivious_distribute_step3_distribute_loop: 1615339.149 ms
+  oblivious_distribute_total: 1616360.735 ms
+----------------------------------------
+
+--- oblivious_expand Internal Timing (Role 0) ---
+  oblivious_expand_step1_compute_fx_s: 135.767 ms
+  oblivious_expand_step2_obli_distribute: 1616374.414 ms
+  oblivious_expand_step3_fill_down: 3523.457 ms
+  oblivious_expand_total: 1620033.648 ms
+----------------------------------------
+
+--- align_table Internal Timing (Role 0) ---
+  align_table_step1_set_e_ii: 3851.903 ms
+  align_table_step2_sort_j_ii: 241.860 ms
+  align_table_total: 4093.770 ms
+----------------------------------------
+
+========== Join Function Timing (Role 0) ==========
+augment_table: 65502.140 ms
+oblivious_expand_T1: 1624423.320 ms
+oblivious_expand_T2: 1620041.503 ms
+align_table: 4094.525 ms
+concat_join: 276.214 ms
+total: 3314337.712 ms
+================================================
+

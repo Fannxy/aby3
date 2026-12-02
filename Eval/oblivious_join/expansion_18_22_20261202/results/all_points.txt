@@ -1,0 +1,11 @@
+全部测试点 L/R/M/time 汇总
+批次状态：complete；覆盖：{"passed": 5}
+旧 (1,1) 为历史 1 次预热 + 5 次正式均值；新两组为同一当前二进制、0 次预热 + 1 次正式。配对差值仅在两组完整校验均通过时给出；单次差值包含运行噪声。— 表示尚无有效时间；missing_schema 的 M 未实测。未进行模型拟合。
+
+| 批次 | 测试点 | L | R | M | 旧 (1,1) 秒 | 新 (1,1) 秒 | 新 (1,2) 秒 | 配对差值 秒 | 变化 % | (1,1) 状态 | (1,2) 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| second | reference_18_explosion_pow2 | 32 | 32 | 1024 | — | — | 17.398000 | — | — | not_requested | passed |
+| second | reference_19_explosion_pow2 | 1024 | 1024 | 16384 | — | — | 211.454282 | — | — | not_requested | passed |
+| second | reference_20_explosion_pow2 | 1024 | 1024 | 65536 | — | — | 831.162264 | — | — | not_requested | passed |
+| second | reference_21_explosion_pow2 | 2048 | 2048 | 32768 | — | — | 422.397494 | — | — | not_requested | passed |
+| second | reference_22_explosion_pow2 | 2048 | 2048 | 131072 | — | — | 1656.823621 | — | — | not_requested | passed |

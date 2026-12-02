@@ -1,0 +1,57 @@
+Name:	semi_join_csv_b
+Umask:	0022
+State:	R (running)
+Tgid:	1640482
+Ngid:	353973
+Pid:	1640482
+PPid:	1638003
+TracerPid:	0
+Uid:	0	0	0	0
+Gid:	0	0	0	0
+FDSize:	64
+Groups:	0 
+NStgid:	1640482
+NSpid:	1640482
+NSpgid:	1640482
+NSsid:	1640482
+VmPeak:	 9197164 kB
+VmSize:	 8338984 kB
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	 1781296 kB
+VmRSS:	   71692 kB
+RssAnon:	   66668 kB
+RssFile:	    5024 kB
+RssShmem:	       0 kB
+VmData:	 1005536 kB
+VmStk:	     132 kB
+VmExe:	    1356 kB
+VmLib:	    3716 kB
+VmPTE:	    1128 kB
+VmSwap:	       0 kB
+HugetlbPages:	       0 kB
+CoreDumping:	0
+THP_enabled:	1
+Threads:	113
+SigQ:	47/4126343
+SigPnd:	0000000000000000
+ShdPnd:	0000000000000000
+SigBlk:	0000000000000000
+SigIgn:	0000000000000000
+SigCgt:	0000000100000000
+CapInh:	0000000000000000
+CapPrm:	000001ffffffffff
+CapEff:	000001ffffffffff
+CapBnd:	000001ffffffffff
+CapAmb:	0000000000000000
+NoNewPrivs:	0
+Seccomp:	0
+Seccomp_filters:	0
+Speculation_Store_Bypass:	thread vulnerable
+SpeculationIndirectBranch:	conditional enabled
+Cpus_allowed:	ffff,ffffffff,ffffffff,ffffffff
+Cpus_allowed_list:	0-111
+Mems_allowed:	00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000003
+Mems_allowed_list:	0-1
+voluntary_ctxt_switches:	3918
+nonvoluntary_ctxt_switches:	62

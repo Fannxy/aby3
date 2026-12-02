@@ -1,0 +1,57 @@
+Name:	q0_schema_bench
+Umask:	0022
+State:	R (running)
+Tgid:	444343
+Ngid:	2916056
+Pid:	444343
+PPid:	442135
+TracerPid:	0
+Uid:	0	0	0	0
+Gid:	0	0	0	0
+FDSize:	64
+Groups:	0 
+NStgid:	444343
+NSpid:	444343
+NSpgid:	444343
+NSsid:	444343
+VmPeak:	 8339484 kB
+VmSize:	 8273576 kB
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	   19748 kB
+VmRSS:	   12332 kB
+RssAnon:	    7136 kB
+RssFile:	    5196 kB
+RssShmem:	       0 kB
+VmData:	  940128 kB
+VmStk:	     132 kB
+VmExe:	    1356 kB
+VmLib:	    3716 kB
+VmPTE:	     996 kB
+VmSwap:	       0 kB
+HugetlbPages:	       0 kB
+CoreDumping:	0
+THP_enabled:	1
+Threads:	113
+SigQ:	47/4126343
+SigPnd:	0000000000000000
+ShdPnd:	0000000000000000
+SigBlk:	0000000000000000
+SigIgn:	0000000000000000
+SigCgt:	0000000100000000
+CapInh:	0000000000000000
+CapPrm:	000001ffffffffff
+CapEff:	000001ffffffffff
+CapBnd:	000001ffffffffff
+CapAmb:	0000000000000000
+NoNewPrivs:	0
+Seccomp:	0
+Seccomp_filters:	0
+Speculation_Store_Bypass:	thread vulnerable
+SpeculationIndirectBranch:	conditional enabled
+Cpus_allowed:	ffff,ffffffff,ffffffff,ffffffff
+Cpus_allowed_list:	0-111
+Mems_allowed:	00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000003
+Mems_allowed_list:	0-1
+voluntary_ctxt_switches:	39052
+nonvoluntary_ctxt_switches:	35

@@ -1,0 +1,74 @@
+全部测试点 L/R/M/time 汇总
+批次状态：complete；覆盖：{"passed": 100, "failed_validation": 4, "missing_schema": 1, "skipped_nonpow2": 4}
+旧 (1,1) 为历史 1 次预热 + 5 次正式均值；新两组为同一当前二进制、0 次预热 + 1 次正式。时间列保留已取得的完整调用耗时，包括校验失败点；请结合状态判断，不代表输出正确。配对差值仅在两组完整校验均通过时给出；单次差值包含运行噪声。— 表示尚未取得完整三方调用时间；missing_schema 的 M 未实测。有效的新测量已用于拟合模型：/root/plantest/include/external-lib/aby3/Eval/oblivious_join/cost_model/cost_model.json
+
+| 批次 | 测试点 | L | R | M | 旧 (1,1) 秒 | 新 (1,1) 秒 | 新 (1,2) 秒 | 配对差值 秒 | 变化 % | (1,1) 状态 | (1,2) 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| first | input_100_100 | 100 | 100 | 100 | 5.138948 | 5.072903 | 5.195105 | 0.122202 | 2.408909 | passed | passed |
+| first | input_100_1000 | 100 | 1000 | 100 | 5.628296 | 5.582190 | 5.740583 | 0.158392 | 2.837456 | passed | passed |
+| first | input_500_500 | 500 | 500 | 100 | 5.541308 | 5.452579 | 5.512877 | 0.060298 | 1.105858 | passed | passed |
+| first | input_1000_100 | 1000 | 100 | 100 | 5.602239 | 5.555696 | 5.686183 | 0.130487 | 2.348711 | passed | passed |
+| first | input_1000_1000 | 1000 | 1000 | 100 | 5.770157 | 5.704148 | 5.874877 | 0.170729 | 2.993067 | passed | passed |
+| first | input_1000_5000 | 1000 | 5000 | 100 | 6.620120 | 6.596592 | 6.866067 | 0.269476 | 4.085075 | passed | passed |
+| first | input_2000_2000 | 2000 | 2000 | 100 | 6.201297 | 6.188144 | 6.339649 | 0.151506 | 2.448320 | passed | passed |
+| first | input_5000_1000 | 5000 | 1000 | 100 | 6.599160 | 6.698750 | 6.748881 | 0.050131 | 0.748363 | passed | passed |
+| first | input_5000_5000 | 5000 | 5000 | 100 | 7.330938 | 7.453426 | 7.528531 | 0.075105 | 1.007659 | passed | passed |
+| first | input_5000_10000 | 5000 | 10000 | 100 | 7.784161 | 7.794567 | 8.031190 | 0.236623 | 3.035740 | passed | passed |
+| first | input_10000_1000 | 10000 | 1000 | 100 | 7.351536 | 7.275709 | 7.532007 | 0.256298 | 3.522656 | passed | passed |
+| first | input_10000_5000 | 10000 | 5000 | 100 | 7.781292 | 7.657868 | 7.855012 | 0.197144 | 2.574392 | passed | passed |
+| first | input_10000_10000 | 10000 | 10000 | 100 | 9.080419 | 9.125930 | 9.340883 | 0.214953 | 2.355404 | passed | passed |
+| first | input_20000_5000 | 20000 | 5000 | 100 | 9.322056 | 9.203536 | 9.469399 | 0.265863 | 2.888702 | passed | passed |
+| first | input_20000_20000 | 20000 | 20000 | 100 | 11.595507 | 11.750182 | 12.528865 | 0.778683 | 6.626988 | passed | passed |
+| first | input_50000_10000 | 50000 | 10000 | 100 | 13.721263 | 14.052741 | 14.146270 | 0.093529 | 0.665559 | passed | passed |
+| first | input_50000_50000 | 50000 | 50000 | 100 | 18.648106 | 19.000936 | 19.051806 | 0.050870 | 0.267724 | passed | passed |
+| first | input_100000_10000 | 100000 | 10000 | 100 | 19.394933 | 18.917072 | 19.540775 | 0.623703 | 3.297036 | passed | passed |
+| first | input_100000_50000 | 100000 | 50000 | 100 | 23.028887 | 23.380329 | 23.611244 | 0.230915 | 0.987646 | passed | passed |
+| first | input_100000_100000 | 100000 | 100000 | 100 | 26.923949 | 26.911880 | 26.496431 | -0.415449 | -1.543737 | passed | passed |
+| first | m1000_1000_1000 | 1000 | 1000 | 1000 | 16.933651 | 16.917929 | 17.636507 | 0.718578 | 4.247438 | passed | passed |
+| first | m1000_5000_5000 | 5000 | 5000 | 1000 | 18.278624 | 18.597165 | 19.294948 | 0.697783 | 3.752095 | passed | passed |
+| first | m1000_10000_10000 | 10000 | 10000 | 1000 | 20.203710 | 20.141318 | 21.134663 | 0.993344 | 4.931873 | passed | passed |
+| first | m1000_50000_50000 | 50000 | 50000 | 1000 | 29.696756 | 29.687675 | 31.604943 | 1.917267 | 6.458125 | passed | passed |
+| first | output_d1024_k10 | 1024 | 1024 | 10 | 4.166078 | 4.145731 | 4.373972 | 0.228241 | 5.505442 | passed | passed |
+| first | output_d1024_k100 | 1024 | 1024 | 100 | 5.817598 | 5.787505 | 5.962588 | 0.175083 | 3.025187 | passed | passed |
+| first | output_d1024_k256 | 1024 | 1024 | 256 | 7.802183 | 7.798330 | 7.949479 | 0.151149 | 1.938226 | passed | passed |
+| first | output_d1024_k512 | 1024 | 1024 | 512 | 11.024737 | 10.972154 | 11.507375 | 0.535221 | 4.877995 | passed | passed |
+| first | output_d1024_k1024 | 1024 | 1024 | 1024 | 17.342781 | 17.357174 | 18.067320 | 0.710146 | 4.091368 | passed | passed |
+| first | output_d512_k512 | 1024 | 1024 | 2048 | 29.799729 | 29.326275 | 31.025447 | 1.699172 | 5.794024 | passed | passed |
+| first | output_d256_k256 | 1024 | 1024 | 4096 | 54.091267 | 53.383365 | 56.385355 | 3.001990 | 5.623456 | passed | passed |
+| first | asym_100_10000 | 100 | 10000 | 100 | 7.343934 | 7.369742 | 7.709332 | 0.339590 | 4.607899 | passed | passed |
+| first | asym_10000_100 | 10000 | 100 | 100 | 7.354949 | 7.208774 | 7.522915 | 0.314141 | 4.357765 | passed | passed |
+| first | asym_100_100000 | 100 | 100000 | 100 | 18.606666 | 18.402521 | 19.207893 | 0.805371 | 4.376418 | passed | passed |
+| first | asym_100000_100 | 100000 | 100 | 100 | 18.503573 | 18.528838 | 18.562730 | 0.033892 | 0.182916 | passed | passed |
+| first | holdout_balanced | 3000 | 3000 | 500 | 11.689800 | 11.718613 | 12.017208 | 0.298595 | 2.548040 | passed | passed |
+| first | holdout_left | 750 | 12000 | 375 | 11.138035 | 10.955921 | 11.466936 | 0.511015 | 4.664283 | passed | passed |
+| first | holdout_right | 12000 | 750 | 375 | 11.102034 | 11.202302 | 11.402656 | 0.200354 | 1.788506 | passed | passed |
+| first | holdout_partial | 15000 | 15000 | 500 | 14.882290 | 14.949687 | 15.702790 | 0.753103 | 5.037583 | passed | passed |
+| first | holdout_explode | 1536 | 1536 | 3072 | 42.460400 | 41.943292 | 44.315352 | 2.372060 | 5.655397 | passed | passed |
+| first | holdout_large | 75000 | 25000 | 1500 | 35.861421 | 36.013339 | 36.913221 | 0.899881 | 2.498744 | passed | passed |
+| second | reference_01_symmetric | 2 | 2 | 1 | — | — | 2.006806 | — | — | not_requested | passed |
+| second | reference_02_symmetric | 32 | 32 | 30 | — | — | 3.756823 | — | — | not_requested | passed |
+| second | reference_03_symmetric | 1024 | 1024 | 951 | — | — | 17.180686 | — | — | not_requested | passed |
+| second | reference_04_symmetric | 2048 | 2048 | 1889 | — | — | 29.707905 | — | — | not_requested | passed |
+| second | reference_05_symmetric | 4096 | 4096 | 3749 | — | — | 54.144268 | — | — | not_requested | passed |
+| second | reference_06_symmetric | 8192 | 8192 | 7679 | — | — | 104.900768 | — | — | not_requested | passed |
+| second | reference_07_symmetric | 16384 | 16384 | 14896 | — | — | 200.003148 | — | — | not_requested | passed |
+| second | reference_08_symmetric | 32768 | 32768 | 29869 | — | — | 390.864336 | — | — | not_requested | passed |
+| second | reference_09_symmetric | 65536 | 65536 | 61403 | — | — | 794.773118 | — | — | not_requested | failed_validation（行数正确；2 行不符：address 1 处 +1、comment 1 处 +1） |
+| second | reference_10_symmetric | 131072 | 131072 | 122593 | — | — | 1582.742288 | — | — | not_requested | failed_validation（行数正确；2 行不符：comment 2 处 +1） |
+| second | reference_11_symmetric | 262144 | 262144 | 254511 | — | — | 3314.427138 | — | — | not_requested | failed_validation（行数正确；19 行不符：address 8 处 +1、comment 11 处 +1） |
+| second | reference_12_symmetric | 524288 | 524288 | 518643 | — | — | 6662.222185 | — | — | not_requested | failed_validation（行数正确；69 行不符：address 42 处 +1、comment 27 处 +1） |
+| second | reference_13_asymmetric | 32 | 1024 | 32 | — | — | 4.542659 | — | — | not_requested | passed |
+| second | reference_14_asymmetric | 32 | 16384 | 32 | — | — | 7.148685 | — | — | not_requested | passed |
+| second | reference_15_asymmetric | 32 | 131072 | 32 | — | — | 20.137322 | — | — | not_requested | passed |
+| second | reference_16_asymmetric | 1024 | 16384 | 1024 | — | — | 20.759116 | — | — | not_requested | passed |
+| second | reference_17_asymmetric | 1024 | 65536 | 1024 | — | — | 27.433773 | — | — | not_requested | passed |
+| second | reference_18_explosion | 32 | 32 | — | — | — | — | — | — | not_requested | missing_schema |
+| second | reference_19_explosion | 1024 | 1024 | 20100 | — | — | — | — | — | not_requested | skipped_nonpow2 |
+| second | reference_20_explosion | 1024 | 1024 | 33562 | — | — | — | — | — | not_requested | skipped_nonpow2 |
+| second | reference_21_explosion | 2048 | 2048 | 8281 | — | — | — | — | — | not_requested | skipped_nonpow2 |
+| second | reference_22_explosion | 2048 | 2048 | 81979 | — | — | — | — | — | not_requested | skipped_nonpow2 |
+| second | reference_18_explosion_pow2 | 32 | 32 | 1024 | — | — | 17.398000 | — | — | not_requested | passed |
+| second | reference_19_explosion_pow2 | 1024 | 1024 | 16384 | — | — | 211.454282 | — | — | not_requested | passed |
+| second | reference_20_explosion_pow2 | 1024 | 1024 | 65536 | — | — | 831.162264 | — | — | not_requested | passed |
+| second | reference_21_explosion_pow2 | 2048 | 2048 | 32768 | — | — | 422.397494 | — | — | not_requested | passed |
+| second | reference_22_explosion_pow2 | 2048 | 2048 | 131072 | — | — | 1656.823621 | — | — | not_requested | passed |

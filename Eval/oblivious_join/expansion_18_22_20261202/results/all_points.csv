@@ -1,0 +1,6 @@
+batch,case_id,L,R,M,old_11_s,new_11_s,new_12_s,delta_12_minus_11_s,delta_pct,status_11,status_12
+second,reference_18_explosion_pow2,32,32,1024,,,17.398000313,,,not_requested,passed
+second,reference_19_explosion_pow2,1024,1024,16384,,,211.454281601,,,not_requested,passed
+second,reference_20_explosion_pow2,1024,1024,65536,,,831.162263552,,,not_requested,passed
+second,reference_21_explosion_pow2,2048,2048,32768,,,422.39749359,,,not_requested,passed
+second,reference_22_explosion_pow2,2048,2048,131072,,,1656.8236214970002,,,not_requested,passed

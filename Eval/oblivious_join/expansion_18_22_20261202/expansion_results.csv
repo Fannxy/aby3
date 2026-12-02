@@ -1,0 +1,6 @@
+reference_index,case_id,L,R,distinct_keys,left_frequency,right_frequency,actual_M,expansion_over_larger_input,expansion_over_total_input,status,elapsed_s,verified
+18,reference_18_explosion_pow2,32,32,1,32,32,1024,32,16.0,passed,17.398000313,1
+19,reference_19_explosion_pow2,1024,1024,64,16,16,16384,16,8.0,passed,211.454281601,1
+20,reference_20_explosion_pow2,1024,1024,16,64,64,65536,64,32.0,passed,831.162263552,1
+21,reference_21_explosion_pow2,2048,2048,128,16,16,32768,16,8.0,passed,422.39749359,1
+22,reference_22_explosion_pow2,2048,2048,32,64,64,131072,64,32.0,passed,1656.8236214970002,1

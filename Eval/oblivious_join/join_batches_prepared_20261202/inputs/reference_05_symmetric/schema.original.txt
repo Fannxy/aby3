@@ -1,0 +1,11 @@
+/root/plantest/benchmarks/tpch_test/4096/db/1/data/update/customer.csv
+4096, 2
+0, 4500, true
+1, 2000, false
+
+/root/plantest/benchmarks/tpch_test/4096/db/2/data/update/orders.csv
+4096, 3
+0, 4500, false
+0, 20, false
+1, 5, false
+

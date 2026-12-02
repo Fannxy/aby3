@@ -1,0 +1,11 @@
+/root/plantest/benchmarks/tpch_test/8192/db/1/data/update/customer.csv
+8192, 2
+0, 8800, true
+1, 4000, false
+
+/root/plantest/benchmarks/tpch_test/8192/db/2/data/update/orders.csv
+8192, 3
+0, 8800, false
+0, 20, false
+1, 5, false
+

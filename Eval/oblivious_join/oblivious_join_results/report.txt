@@ -1,0 +1,20 @@
+ABY3 oblivious join cost model (milliseconds)
+T_ms = 21.1897975395 * M^0.929216491141 + 3687.70049025 + 0.907130904851 * (L^0.824026088406 + R^0.824026088406)
+L/R: input row counts. M: actual output rows.
+Cases: 41; repeats per case: [5]
+Training: {"n_points": 35, "r2": 0.9962016740030839, "mape_pct": 2.338399488301159, "median_ape_pct": 1.6951104393762184, "max_ape_pct": 8.23467965187768, "rmse_ms": 621.6413413656566}
+Held-out validation: {"n_points": 6, "r2": 0.9982638357732041, "mape_pct": 1.6534946112886015, "median_ape_pct": 1.1290655150636042, "max_ape_pct": 4.30351510802541, "rmse_ms": 538.0652609733929}
+Median within-case CV: 0.5230%
+Maximum within-case CV: 1.0671%
+Largest point error: input_100000_100000 (8.2347%)
+Measured range: {"L": [100, 100000], "R": [100, 100000], "M": [10, 4096]}
+
+Applicability:
+- Calibrated only for the recorded hardware/network and this operator version
+- Single integer key and one integer payload column per side
+- Each matched left key must occur a power-of-two number of times (1 included): align_table uses bool_cipher_div_pow2; non-power-of-two case failed correctness
+- Balanced synthetic key frequencies; arbitrary skew not calibrated
+- Positive input and output cardinalities only; no empty-join prediction
+- Extrapolation outside the sampled cases is unvalidated
+
+See README.txt for reproduction commands and environment.json for the test environment.

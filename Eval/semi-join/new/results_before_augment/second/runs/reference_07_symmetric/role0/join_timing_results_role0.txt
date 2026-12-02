@@ -1,0 +1,9 @@
+--- augment_table Internal Timing (Role 0) ---
+  augment_step1_perm_sort_result: 3766.203 ms
+  augment_step2.1_downward_scan: 1834.150 ms
+  augment_step2.2_upward_scan: 1835.893 ms
+  augment_step3_sort_result: 550.819 ms
+  augment_step4_split: 1.756 ms
+  augment_total: 7988.834 ms
+----------------------------------------
+

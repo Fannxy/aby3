@@ -1,0 +1,10 @@
+/root/plantest/include/external-lib/aby3/Eval/oblivious_join/expansion_18_22_20261202/prepared/inputs/reference_18_explosion_pow2/customer.csv
+32, 2
+0, 0, false
+1, 1000, false
+
+/root/plantest/include/external-lib/aby3/Eval/oblivious_join/expansion_18_22_20261202/prepared/inputs/reference_18_explosion_pow2/orders.csv
+32, 3
+0, 0, false
+0, 20, false
+1, 5, false

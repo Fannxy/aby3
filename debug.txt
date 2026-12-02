@@ -62,3 +62,21 @@ RUN semi_join_bench n1=50000 n2=50000 key_cols=1 other_cols=1 repeat=5
 RUN semi_join_bench n1=100000 n2=10000 key_cols=1 other_cols=1 repeat=5
 RUN semi_join_bench n1=100000 n2=50000 key_cols=1 other_cols=1 repeat=5
 RUN semi_join_bench n1=100000 n2=100000 key_cols=1 other_cols=1 repeat=5
+RUN JOIN TEST
+[32m JOIN CHECK SUCCESS ! [0m
+
+RUN JOIN RAND TEST, size = 64
+  pow2 = 1, matched keys = 26, keys with non-power-of-2 alpha1 = 0, max alpha1 = 4
+[32m JOIN RAND CHECK SUCCESS ! m = 112 [0m
+
+RUN JOIN RAND TEST, size = 64
+  pow2 = 0, matched keys = 25, keys with non-power-of-2 alpha1 = 4, max alpha1 = 7
+[31m JOIN RAND CHECK ERROR ! expect m = 116, got m = 116 [0m
+
+RUN JOIN TEST
+[32m JOIN CHECK SUCCESS ! [0m
+
+RUN JOIN RAND TEST, size = 64
+  pow2 = 1, matched keys = 26, keys with non-power-of-2 alpha1 = 0, max alpha1 = 4
+[32m JOIN RAND CHECK SUCCESS ! m = 112 [0m
+

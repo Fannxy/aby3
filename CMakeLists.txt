@@ -93,3 +93,6 @@ add_subdirectory(aby3-Feddb-Core)
 
 add_subdirectory(frontend)
 
+# Standalone join correctness tests and cost-model tooling.
+add_subdirectory(Eval/oblivious_join)
+add_subdirectory(Eval/semi-join)

@@ -1,0 +1,52 @@
+--- augment_table Internal Timing (Role 0) ---
+  augment_step1_perm_sort_result: 20838.382 ms
+  augment_step2.1_downward_scan: 5630.604 ms
+  augment_step2.2_upward_scan: 5517.811 ms
+  augment_step3_sort_result: 1212.852 ms
+  augment_step4_split: 9.216 ms
+  augment_total: 33208.885 ms
+----------------------------------------
+
+--- oblivious_distribute Internal Timing (Role 0) ---
+  oblivious_distribute_step1_sort_T_prime: 201.659 ms
+  oblivious_distribute_step2_fill_null: 250.188 ms
+  oblivious_distribute_step3_distribute_loop: 772336.876 ms
+  oblivious_distribute_total: 772788.731 ms
+----------------------------------------
+
+--- oblivious_expand Internal Timing (Role 0) ---
+  oblivious_expand_step1_compute_fx_s: 72.531 ms
+  oblivious_expand_step2_obli_distribute: 772797.027 ms
+  oblivious_expand_step3_fill_down: 2514.238 ms
+  oblivious_expand_total: 775383.800 ms
+----------------------------------------
+
+--- oblivious_distribute Internal Timing (Role 0) ---
+  oblivious_distribute_step1_sort_T_prime: 240.314 ms
+  oblivious_distribute_step2_fill_null: 329.906 ms
+  oblivious_distribute_step3_distribute_loop: 767338.787 ms
+  oblivious_distribute_total: 767909.015 ms
+----------------------------------------
+
+--- oblivious_expand Internal Timing (Role 0) ---
+  oblivious_expand_step1_compute_fx_s: 74.230 ms
+  oblivious_expand_step2_obli_distribute: 767916.986 ms
+  oblivious_expand_step3_fill_down: 2474.898 ms
+  oblivious_expand_total: 770466.122 ms
+----------------------------------------
+
+--- align_table Internal Timing (Role 0) ---
+  align_table_step1_set_e_ii: 3212.733 ms
+  align_table_step2_sort_j_ii: 166.990 ms
+  align_table_total: 3379.731 ms
+----------------------------------------
+
+========== Join Function Timing (Role 0) ==========
+augment_table: 33209.731 ms
+oblivious_expand_T1: 775391.768 ms
+oblivious_expand_T2: 770474.072 ms
+align_table: 3388.064 ms
+concat_join: 228.356 ms
+total: 1582691.998 ms
+================================================
+

@@ -233,6 +233,14 @@ void semi_join(int pIdx, std::vector<aby3::si64Matrix> &T_1_key, std::vector<aby
     std::vector<aby3::si64Matrix> &T_semi_joined,
     aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime);
 
+// Same implementation with optional timing of its single augment_table call.
+// Milliseconds measured around the complete call, including its internal log I/O.
+void semi_join(int pIdx, std::vector<aby3::si64Matrix> &T_1_key, std::vector<aby3::si64Matrix> &T_1_other,
+    std::vector<aby3::si64Matrix> &T_2_key, std::vector<aby3::si64Matrix> &T_2_other,
+    std::vector<aby3::si64Matrix> &T_semi_joined,
+    aby3::Sh3Encryptor& enc, aby3::Sh3Evaluator& eval, aby3::Sh3Runtime& runtime,
+    double* augment_table_ms);
+
 // 内积：sum_res = SUM_i (mul_0[i] * mul_1[i])。
 // 与 cipher_mul + 累加相比，本函数把元素级乘法份额的 reshare 阶段聚合成一次
 // 标量通信，因而通信量从 O(n) 个 i64 降到 O(1) 个 i64。输出 sum_res 为 1×1。

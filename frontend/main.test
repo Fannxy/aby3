@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
     std::vector<i64Matrix> customer_0(2);
     i64Matrix customer_0_unit_size(1, 1);
     if (role == (1 - 1)%3 ){
-        std::string path = "/root/plantest/benchmarks/tpch_test/1024/db/1/data/update/customer_0.csv" ;
+        std::string path = "/root/plantest/benchmarks/tpch_test/8192/db/1/data/update/customer_0.csv" ;
         auto customer_0_csv_read_start = std::chrono::high_resolution_clock::now();
         std::ifstream file(path);
         if (!file.is_open()) {
@@ -236,7 +236,7 @@ int main(int argc, char** argv) {
     std::vector<i64Matrix> orders_2(3);
     i64Matrix orders_2_unit_size(1, 1);
     if (role == (2 - 1)%3 ){
-        std::string path = "/root/plantest/benchmarks/tpch_test/1024/db/2/data/update/orders_2.csv" ;
+        std::string path = "/root/plantest/benchmarks/tpch_test/8192/db/2/data/update/orders_2.csv" ;
         auto orders_2_csv_read_start = std::chrono::high_resolution_clock::now();
         std::ifstream file(path);
         if (!file.is_open()) {
@@ -476,44 +476,145 @@ int main(int argc, char** argv) {
       joined_4_cipher_cols_idx[i] = i ;
    }
 
-  //project
+  //filter(全转成密文的版本)
+    std::vector<si64Matrix> joined_4;
+    both2cipher(role, joined_4_plain_cols_idx, joined_4_cipher_cols_idx, joined_4_plain_cols, joined_4_cipher_cols
+        , joined_4, enc, eval, runtime);
 
-    std::map<int, int> joined_projected_5_select_map = {{0, 0}, {2, 1}} ;
 
-    std::vector<int> joined_4_select_idx;
-    for(const auto &pair : joined_projected_5_select_map){
-        joined_4_select_idx.push_back(pair.first);
+    std::vector<i64Matrix> joined_filtered_5_plain_cols = {};
+    std::vector<si64Matrix> joined_filtered_5_cipher_cols;
+    std::vector<int> joined_filtered_5_plain_cols_idx = {} ;
+    std::vector<int> joined_filtered_5_cipher_cols_idx;
+
+    //就把3和{{{OTHER_COL}}}写成一个就好
+    //bool joined_filtered_5_is_scalar = true ; 
+    filter(role, joined_4, 3, 3, 
+        true, "=", joined_filtered_5_cipher_cols,
+        enc, eval, runtime);
+
+    
+    //输出必然是全密文的
+    for(size_t i = 0; i <  joined_filtered_5_cipher_cols.size() ; i++){
+        joined_filtered_5_cipher_cols_idx.push_back(i);
     }
-    std::vector<int> joined_4_plain_select_idx ;
-    std::vector<int> joined_4_cipher_select_idx ;
 
-    std::vector<si64Matrix> joined_projected_5_cipher_cols;
-    std::vector<i64Matrix> joined_projected_5_plain_cols ;
+    //agg_count
+    //input所有列先全部转成密文
+    std::vector<si64Matrix> joined_filtered_5;
+    both2cipher(role, joined_filtered_5_plain_cols_idx, joined_filtered_5_cipher_cols_idx, joined_filtered_5_plain_cols, joined_filtered_5_cipher_cols
+                , joined_filtered_5, enc, eval, runtime);
+
+
+    std::vector<int> joined_filtered_5_group_idxs = {0} ;
+    
+    std::vector<si64Matrix> joined_filtered_5_group_cols;
+    std::vector<si64Matrix> grouped_c_count_joined_filtered_6_group_cols;
+    si64Matrix grouped_c_count_joined_filtered_6_cnt_col;
+
+    for(size_t i = 0; i < joined_filtered_5_group_idxs.size(); i++){
+        joined_filtered_5_group_cols.push_back(joined_filtered_5[joined_filtered_5_group_idxs[i]]);
+    }
+    group_count(role, joined_filtered_5_group_cols, grouped_c_count_joined_filtered_6_group_cols,
+                    grouped_c_count_joined_filtered_6_cnt_col, enc, eval, runtime);
+
+    
+    std::vector<i64Matrix> grouped_c_count_joined_filtered_6_plain_cols = {};
+    std::vector<si64Matrix> grouped_c_count_joined_filtered_6_cipher_cols ;
+    grouped_c_count_joined_filtered_6_cipher_cols = grouped_c_count_joined_filtered_6_group_cols;
+    grouped_c_count_joined_filtered_6_cipher_cols.push_back(grouped_c_count_joined_filtered_6_cnt_col);
+
+    std::vector<int> grouped_c_count_joined_filtered_6_plain_cols_idx = {} ;
+    std::vector<int> grouped_c_count_joined_filtered_6_cipher_cols_idx;
+    for(size_t i = 0; i < grouped_c_count_joined_filtered_6_cipher_cols.size(); i++){
+        grouped_c_count_joined_filtered_6_cipher_cols_idx.push_back(i);
+    }
+
+
+   
+
+
+//project
+
+    std::map<int, int> c_orders_7_select_map = {{0, 0}, {1, 1}} ;
+
+    std::vector<int> grouped_c_count_joined_filtered_6_select_idx;
+    for(const auto &pair : c_orders_7_select_map){
+        grouped_c_count_joined_filtered_6_select_idx.push_back(pair.first);
+    }
+    std::vector<int> grouped_c_count_joined_filtered_6_plain_select_idx ;
+    std::vector<int> grouped_c_count_joined_filtered_6_cipher_select_idx ;
+
+    std::vector<si64Matrix> c_orders_7_cipher_cols;
+    std::vector<i64Matrix> c_orders_7_plain_cols ;
 
     //select_idx : plain / cipher
-    for(size_t i = 0 ; i < joined_4_plain_cols_idx.size() ; i++){
-        if(std::find(joined_4_select_idx.begin(), joined_4_select_idx.end(), joined_4_plain_cols_idx[i]) != joined_4_select_idx.end()){
-            joined_4_plain_select_idx.push_back(joined_4_plain_cols_idx[i]);
-            joined_projected_5_plain_cols.push_back(joined_4_plain_cols[i]);
+    for(size_t i = 0 ; i < grouped_c_count_joined_filtered_6_plain_cols_idx.size() ; i++){
+        if(std::find(grouped_c_count_joined_filtered_6_select_idx.begin(), grouped_c_count_joined_filtered_6_select_idx.end(), grouped_c_count_joined_filtered_6_plain_cols_idx[i]) != grouped_c_count_joined_filtered_6_select_idx.end()){
+            grouped_c_count_joined_filtered_6_plain_select_idx.push_back(grouped_c_count_joined_filtered_6_plain_cols_idx[i]);
+            c_orders_7_plain_cols.push_back(grouped_c_count_joined_filtered_6_plain_cols[i]);
         }
     }
 
-    for(size_t i = 0 ; i < joined_4_cipher_cols_idx.size() ; i++){
-        if(std::find(joined_4_select_idx.begin(), joined_4_select_idx.end(), joined_4_cipher_cols_idx[i]) != joined_4_select_idx.end()){
-            joined_4_cipher_select_idx.push_back(joined_4_cipher_cols_idx[i]);
-            joined_projected_5_cipher_cols.push_back(joined_4_cipher_cols[i]);
+    for(size_t i = 0 ; i < grouped_c_count_joined_filtered_6_cipher_cols_idx.size() ; i++){
+        if(std::find(grouped_c_count_joined_filtered_6_select_idx.begin(), grouped_c_count_joined_filtered_6_select_idx.end(), grouped_c_count_joined_filtered_6_cipher_cols_idx[i]) != grouped_c_count_joined_filtered_6_select_idx.end()){
+            grouped_c_count_joined_filtered_6_cipher_select_idx.push_back(grouped_c_count_joined_filtered_6_cipher_cols_idx[i]);
+            c_orders_7_cipher_cols.push_back(grouped_c_count_joined_filtered_6_cipher_cols[i]);
         }
     }
     
 
-    std::vector<int> joined_projected_5_plain_cols_idx;
-    std::vector<int> joined_projected_5_cipher_cols_idx;
-    for(const auto &idx : joined_4_plain_select_idx){
-        joined_projected_5_plain_cols_idx.push_back(joined_projected_5_select_map[idx]);
+    std::vector<int> c_orders_7_plain_cols_idx;
+    std::vector<int> c_orders_7_cipher_cols_idx;
+    for(const auto &idx : grouped_c_count_joined_filtered_6_plain_select_idx){
+        c_orders_7_plain_cols_idx.push_back(c_orders_7_select_map[idx]);
     }
 
-    for(const auto &idx : joined_4_cipher_select_idx){
-        joined_projected_5_cipher_cols_idx.push_back(joined_projected_5_select_map[idx]);
+    for(const auto &idx : grouped_c_count_joined_filtered_6_cipher_select_idx){
+        c_orders_7_cipher_cols_idx.push_back(c_orders_7_select_map[idx]);
+    }
+    
+
+
+
+//project
+
+    std::map<int, int> c_orders_projected_8_select_map = {{1, 0}} ;
+
+    std::vector<int> c_orders_7_select_idx;
+    for(const auto &pair : c_orders_projected_8_select_map){
+        c_orders_7_select_idx.push_back(pair.first);
+    }
+    std::vector<int> c_orders_7_plain_select_idx ;
+    std::vector<int> c_orders_7_cipher_select_idx ;
+
+    std::vector<si64Matrix> c_orders_projected_8_cipher_cols;
+    std::vector<i64Matrix> c_orders_projected_8_plain_cols ;
+
+    //select_idx : plain / cipher
+    for(size_t i = 0 ; i < c_orders_7_plain_cols_idx.size() ; i++){
+        if(std::find(c_orders_7_select_idx.begin(), c_orders_7_select_idx.end(), c_orders_7_plain_cols_idx[i]) != c_orders_7_select_idx.end()){
+            c_orders_7_plain_select_idx.push_back(c_orders_7_plain_cols_idx[i]);
+            c_orders_projected_8_plain_cols.push_back(c_orders_7_plain_cols[i]);
+        }
+    }
+
+    for(size_t i = 0 ; i < c_orders_7_cipher_cols_idx.size() ; i++){
+        if(std::find(c_orders_7_select_idx.begin(), c_orders_7_select_idx.end(), c_orders_7_cipher_cols_idx[i]) != c_orders_7_select_idx.end()){
+            c_orders_7_cipher_select_idx.push_back(c_orders_7_cipher_cols_idx[i]);
+            c_orders_projected_8_cipher_cols.push_back(c_orders_7_cipher_cols[i]);
+        }
+    }
+    
+
+    std::vector<int> c_orders_projected_8_plain_cols_idx;
+    std::vector<int> c_orders_projected_8_cipher_cols_idx;
+    for(const auto &idx : c_orders_7_plain_select_idx){
+        c_orders_projected_8_plain_cols_idx.push_back(c_orders_projected_8_select_map[idx]);
+    }
+
+    for(const auto &idx : c_orders_7_cipher_select_idx){
+        c_orders_projected_8_cipher_cols_idx.push_back(c_orders_projected_8_select_map[idx]);
     }
     
 
@@ -521,107 +622,107 @@ int main(int argc, char** argv) {
 
 //open
     if(role == (1) % 3){
-        size_t joined_projected_open_6_cipher_cols_count = joined_projected_5_cipher_cols.size();
-        if (joined_projected_open_6_cipher_cols_count > 0) {
-            size_t joined_projected_open_6_cipher_cols_rows = joined_projected_5_cipher_cols[0].rows();
-            size_t joined_projected_open_6_cipher_merge_rows = joined_projected_open_6_cipher_cols_count * joined_projected_open_6_cipher_cols_rows;
-            si64Matrix joined_projected_5_cipher_cols_merge(joined_projected_open_6_cipher_merge_rows, 1);
-            for(size_t i = 0; i < joined_projected_open_6_cipher_cols_count; i++){
+        size_t c_orders_projected_open_9_cipher_cols_count = c_orders_projected_8_cipher_cols.size();
+        if (c_orders_projected_open_9_cipher_cols_count > 0) {
+            size_t c_orders_projected_open_9_cipher_cols_rows = c_orders_projected_8_cipher_cols[0].rows();
+            size_t c_orders_projected_open_9_cipher_merge_rows = c_orders_projected_open_9_cipher_cols_count * c_orders_projected_open_9_cipher_cols_rows;
+            si64Matrix c_orders_projected_8_cipher_cols_merge(c_orders_projected_open_9_cipher_merge_rows, 1);
+            for(size_t i = 0; i < c_orders_projected_open_9_cipher_cols_count; i++){
                 std::memcpy(
-                    joined_projected_5_cipher_cols_merge.mShares[0].data() + i * joined_projected_open_6_cipher_cols_rows,
-                    joined_projected_5_cipher_cols[i].mShares[0].data(),
-                    joined_projected_open_6_cipher_cols_rows * sizeof(joined_projected_5_cipher_cols[i].mShares[0](0, 0)));
+                    c_orders_projected_8_cipher_cols_merge.mShares[0].data() + i * c_orders_projected_open_9_cipher_cols_rows,
+                    c_orders_projected_8_cipher_cols[i].mShares[0].data(),
+                    c_orders_projected_open_9_cipher_cols_rows * sizeof(c_orders_projected_8_cipher_cols[i].mShares[0](0, 0)));
                 std::memcpy(
-                    joined_projected_5_cipher_cols_merge.mShares[1].data() + i * joined_projected_open_6_cipher_cols_rows,
-                    joined_projected_5_cipher_cols[i].mShares[1].data(),
-                    joined_projected_open_6_cipher_cols_rows * sizeof(joined_projected_5_cipher_cols[i].mShares[1](0, 0)));
+                    c_orders_projected_8_cipher_cols_merge.mShares[1].data() + i * c_orders_projected_open_9_cipher_cols_rows,
+                    c_orders_projected_8_cipher_cols[i].mShares[1].data(),
+                    c_orders_projected_open_9_cipher_cols_rows * sizeof(c_orders_projected_8_cipher_cols[i].mShares[1](0, 0)));
             }
-            large_data_sending(role, joined_projected_5_cipher_cols_merge.mShares[0], runtime, false);
+            large_data_sending(role, c_orders_projected_8_cipher_cols_merge.mShares[0], runtime, false);
         }
 
         /*
-        for(size_t i = 0; i < joined_projected_5_cipher_cols.size(); i++){
-            large_data_sending(role, joined_projected_5_cipher_cols[i].mShares[0], runtime, false);
+        for(size_t i = 0; i < c_orders_projected_8_cipher_cols.size(); i++){
+            large_data_sending(role, c_orders_projected_8_cipher_cols[i].mShares[0], runtime, false);
         }
         */
     }
     else if(role ==(1 - 1)%3){
         //将cipher_cols恢复成明文（合并通信后再拆分）
-        size_t joined_projected_open_6_cipher_cols_count = joined_projected_5_cipher_cols.size();
-        std::vector<i64Matrix> joined_projected_open_6_cipher_cols(joined_projected_open_6_cipher_cols_count);
-        if (joined_projected_open_6_cipher_cols_count > 0) {
-            size_t joined_projected_open_6_cipher_cols_rows = joined_projected_5_cipher_cols[0].rows();
-            size_t joined_projected_open_6_cipher_merge_rows = joined_projected_open_6_cipher_cols_count * joined_projected_open_6_cipher_cols_rows;
+        size_t c_orders_projected_open_9_cipher_cols_count = c_orders_projected_8_cipher_cols.size();
+        std::vector<i64Matrix> c_orders_projected_open_9_cipher_cols(c_orders_projected_open_9_cipher_cols_count);
+        if (c_orders_projected_open_9_cipher_cols_count > 0) {
+            size_t c_orders_projected_open_9_cipher_cols_rows = c_orders_projected_8_cipher_cols[0].rows();
+            size_t c_orders_projected_open_9_cipher_merge_rows = c_orders_projected_open_9_cipher_cols_count * c_orders_projected_open_9_cipher_cols_rows;
 
-            si64Matrix joined_projected_5_cipher_cols_merge(joined_projected_open_6_cipher_merge_rows, 1);
-            for(size_t i = 0; i < joined_projected_open_6_cipher_cols_count; i++){
+            si64Matrix c_orders_projected_8_cipher_cols_merge(c_orders_projected_open_9_cipher_merge_rows, 1);
+            for(size_t i = 0; i < c_orders_projected_open_9_cipher_cols_count; i++){
                 std::memcpy(
-                    joined_projected_5_cipher_cols_merge.mShares[0].data() + i * joined_projected_open_6_cipher_cols_rows,
-                    joined_projected_5_cipher_cols[i].mShares[0].data(),
-                    joined_projected_open_6_cipher_cols_rows * sizeof(joined_projected_5_cipher_cols[i].mShares[0](0, 0)));
+                    c_orders_projected_8_cipher_cols_merge.mShares[0].data() + i * c_orders_projected_open_9_cipher_cols_rows,
+                    c_orders_projected_8_cipher_cols[i].mShares[0].data(),
+                    c_orders_projected_open_9_cipher_cols_rows * sizeof(c_orders_projected_8_cipher_cols[i].mShares[0](0, 0)));
                 std::memcpy(
-                    joined_projected_5_cipher_cols_merge.mShares[1].data() + i * joined_projected_open_6_cipher_cols_rows,
-                    joined_projected_5_cipher_cols[i].mShares[1].data(),
-                    joined_projected_open_6_cipher_cols_rows * sizeof(joined_projected_5_cipher_cols[i].mShares[1](0, 0)));
+                    c_orders_projected_8_cipher_cols_merge.mShares[1].data() + i * c_orders_projected_open_9_cipher_cols_rows,
+                    c_orders_projected_8_cipher_cols[i].mShares[1].data(),
+                    c_orders_projected_open_9_cipher_cols_rows * sizeof(c_orders_projected_8_cipher_cols[i].mShares[1](0, 0)));
             }
 
-            i64Matrix joined_projected_open_6_cipher_cols_recv_merge(joined_projected_open_6_cipher_merge_rows, 1);
-            large_data_receiving(role, joined_projected_open_6_cipher_cols_recv_merge, runtime, false);
-            i64Matrix joined_projected_open_6_cipher_cols_merge = joined_projected_open_6_cipher_cols_recv_merge;
-            joined_projected_open_6_cipher_cols_merge += joined_projected_5_cipher_cols_merge.mShares[0];
-            joined_projected_open_6_cipher_cols_merge += joined_projected_5_cipher_cols_merge.mShares[1];
+            i64Matrix c_orders_projected_open_9_cipher_cols_recv_merge(c_orders_projected_open_9_cipher_merge_rows, 1);
+            large_data_receiving(role, c_orders_projected_open_9_cipher_cols_recv_merge, runtime, false);
+            i64Matrix c_orders_projected_open_9_cipher_cols_merge = c_orders_projected_open_9_cipher_cols_recv_merge;
+            c_orders_projected_open_9_cipher_cols_merge += c_orders_projected_8_cipher_cols_merge.mShares[0];
+            c_orders_projected_open_9_cipher_cols_merge += c_orders_projected_8_cipher_cols_merge.mShares[1];
 
-            for(size_t i = 0; i < joined_projected_open_6_cipher_cols_count; i++){
-                joined_projected_open_6_cipher_cols[i].resize(joined_projected_open_6_cipher_cols_rows, 1);
+            for(size_t i = 0; i < c_orders_projected_open_9_cipher_cols_count; i++){
+                c_orders_projected_open_9_cipher_cols[i].resize(c_orders_projected_open_9_cipher_cols_rows, 1);
                 std::memcpy(
-                    joined_projected_open_6_cipher_cols[i].data(),
-                    joined_projected_open_6_cipher_cols_merge.data() + i * joined_projected_open_6_cipher_cols_rows,
-                    joined_projected_open_6_cipher_cols_rows * sizeof(joined_projected_open_6_cipher_cols_merge(0, 0)));
+                    c_orders_projected_open_9_cipher_cols[i].data(),
+                    c_orders_projected_open_9_cipher_cols_merge.data() + i * c_orders_projected_open_9_cipher_cols_rows,
+                    c_orders_projected_open_9_cipher_cols_rows * sizeof(c_orders_projected_open_9_cipher_cols_merge(0, 0)));
             }
         }
 
         /*
-        for(size_t i = 0; i < joined_projected_open_6_cipher_cols.size(); i++){
-            joined_projected_open_6_cipher_cols[i].resize(joined_projected_5_cipher_cols[i].rows(), 1);
-            large_data_receiving(role, joined_projected_open_6_cipher_cols[i], runtime, false);
-            joined_projected_open_6_cipher_cols[i] += joined_projected_5_cipher_cols[i].mShares[0];
-            joined_projected_open_6_cipher_cols[i] += joined_projected_5_cipher_cols[i].mShares[1];
+        for(size_t i = 0; i < c_orders_projected_open_9_cipher_cols.size(); i++){
+            c_orders_projected_open_9_cipher_cols[i].resize(c_orders_projected_8_cipher_cols[i].rows(), 1);
+            large_data_receiving(role, c_orders_projected_open_9_cipher_cols[i], runtime, false);
+            c_orders_projected_open_9_cipher_cols[i] += c_orders_projected_8_cipher_cols[i].mShares[0];
+            c_orders_projected_open_9_cipher_cols[i] += c_orders_projected_8_cipher_cols[i].mShares[1];
         }
         */
 
-        //全明文joined_projected_open_6
-        size_t joined_projected_open_6_size = joined_projected_5_plain_cols.size() + joined_projected_5_cipher_cols.size();
-        std::vector<i64Matrix> joined_projected_open_6(joined_projected_open_6_size);
+        //全明文c_orders_projected_open_9
+        size_t c_orders_projected_open_9_size = c_orders_projected_8_plain_cols.size() + c_orders_projected_8_cipher_cols.size();
+        std::vector<i64Matrix> c_orders_projected_open_9(c_orders_projected_open_9_size);
 
         //直接加入明文列
-        for(size_t i=0 ; i < joined_projected_5_plain_cols.size() ; i++){
-            joined_projected_open_6[joined_projected_5_plain_cols_idx[i]] = joined_projected_5_plain_cols[i];
+        for(size_t i=0 ; i < c_orders_projected_8_plain_cols.size() ; i++){
+            c_orders_projected_open_9[c_orders_projected_8_plain_cols_idx[i]] = c_orders_projected_8_plain_cols[i];
         }
         //加入恢复的密文列
-        for(size_t i=0 ; i < joined_projected_5_cipher_cols.size() ; i++){
-            joined_projected_open_6[joined_projected_5_cipher_cols_idx[i]] = joined_projected_open_6_cipher_cols[i];
+        for(size_t i=0 ; i < c_orders_projected_8_cipher_cols.size() ; i++){
+            c_orders_projected_open_9[c_orders_projected_8_cipher_cols_idx[i]] = c_orders_projected_open_9_cipher_cols[i];
         }
         
 
         //存储在STP下的i64Matrix
-        auto joined_projected_open_6_csv_write_start = std::chrono::high_resolution_clock::now();
-        std::ofstream file("/root/plantest/benchmarks/tpch_test/1024/db/1/data/update/joined_projected_open_6.csv");
+        auto c_orders_projected_open_9_csv_write_start = std::chrono::high_resolution_clock::now();
+        std::ofstream file("/root/plantest/benchmarks/tpch_test/8192/db/1/data/update/c_orders_projected_open_9.csv");
         if (!file.is_open()) {
             throw std::runtime_error("Failed to open file: ");
         }
-        for(size_t j = 0; j < joined_projected_open_6[0].rows(); j++) {
-            for(size_t i = 0; i < joined_projected_open_6.size(); i++) {
-                file << joined_projected_open_6[i](j,0) ;
-                if(i < joined_projected_open_6.size()-1){
+        for(size_t j = 0; j < c_orders_projected_open_9[0].rows(); j++) {
+            for(size_t i = 0; i < c_orders_projected_open_9.size(); i++) {
+                file << c_orders_projected_open_9[i](j,0) ;
+                if(i < c_orders_projected_open_9.size()-1){
                     file << "," ;
                 }
             }
             file << std::endl;
         }
         file.close();
-        auto joined_projected_open_6_csv_write_end = std::chrono::high_resolution_clock::now();
+        auto c_orders_projected_open_9_csv_write_end = std::chrono::high_resolution_clock::now();
         feddb_add_io_time("open_csv_write",
-            std::chrono::duration<double>(joined_projected_open_6_csv_write_end - joined_projected_open_6_csv_write_start).count());
+            std::chrono::duration<double>(c_orders_projected_open_9_csv_write_end - c_orders_projected_open_9_csv_write_start).count());
 
     }
 

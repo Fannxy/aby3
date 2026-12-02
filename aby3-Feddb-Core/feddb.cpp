@@ -4503,6 +4503,9 @@ void join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matrix> &T
 
     sbMatrix T1_joined_sb_concat(m, 64*(key_num+other_1_num));
     si64Matrix T1_joined_si_concat(m, key_num+other_1_num);
+    // augment_table right-aligns each side's reversed payload columns.
+    // Skip the left padding when the right table has more payload columns.
+    const int left_other_offset = max_other_num - other_1_num;
 
     for(size_t i=0; i<m; i++){
         for(size_t l=0; l<key_num; l++){
@@ -4511,8 +4514,8 @@ void join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matrix> &T
         }
         //if(pIdx == 0){std::cout<<"0.1"<<std::endl;}
         for(size_t l=0; l<other_1_num; l++){
-            T1_joined_sb_concat.mShares[0](i, l+key_num) = T_1_expanded[1].mShares[0](i, l);
-            T1_joined_sb_concat.mShares[1](i, l+key_num) = T_1_expanded[1].mShares[1](i, l);
+            T1_joined_sb_concat.mShares[0](i, l+key_num) = T_1_expanded[1].mShares[0](i, left_other_offset+l);
+            T1_joined_sb_concat.mShares[1](i, l+key_num) = T_1_expanded[1].mShares[1](i, left_other_offset+l);
         }
         
     }
@@ -5190,13 +5193,31 @@ void semi_join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matri
     std::vector<si64Matrix> &T_semi_joined,
    Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime){
 
+    semi_join(pIdx, T_1_key, T_1_other, T_2_key, T_2_other, T_semi_joined,
+              enc, eval, runtime, nullptr);
+}
+
+void semi_join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matrix> &T_1_other,
+    std::vector<si64Matrix> &T_2_key, std::vector<si64Matrix> &T_2_other,
+    std::vector<si64Matrix> &T_semi_joined,
+   Sh3Encryptor& enc, Sh3Evaluator& eval, Sh3Runtime& runtime, double* augment_table_ms){
+
     int n = T_1_key[0].rows();
     int key_num = T_1_key.size();
     int other_1_num = T_1_other.size();
     int total_cols = key_num + other_1_num;
 
     std::vector<si64Matrix> T_1_auged(4),T_2_auged(4);
+    std::chrono::steady_clock::time_point augment_start;
+    if (augment_table_ms) {
+        *augment_table_ms = -1;
+        augment_start = std::chrono::steady_clock::now();
+    }
     augment_table(pIdx, T_1_key, T_1_other, T_2_key, T_2_other, T_1_auged, T_2_auged, enc, eval, runtime);
+    if (augment_table_ms) {
+        *augment_table_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - augment_start).count();
+    }
 
     //T_1_auged: [0]=key(n,key_num), [1]=other(n,max_other_num), [2]=alpha1, [3]=alpha2
     // alpha2 != 0 表示该行的key在T_2中存在匹配
@@ -5224,9 +5245,12 @@ void semi_join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matri
         T_1_vector.mShares[0].block(i * n, 0, n, 1) = T_1_auged[0].mShares[0].col(i);
         T_1_vector.mShares[1].block(i * n, 0, n, 1) = T_1_auged[0].mShares[1].col(i);
     }
+    // augment_table reverses and right-aligns payload columns within the
+    // shared width. Skip left padding before selecting this table's payload.
+    const int left_other_offset = static_cast<int>(T_1_auged[1].cols()) - other_1_num;
     for(int i = 0; i < other_1_num; i++){
-        T_1_vector.mShares[0].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[0].col(i);
-        T_1_vector.mShares[1].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[1].col(i);
+        T_1_vector.mShares[0].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[0].col(left_other_offset + i);
+        T_1_vector.mShares[1].block((key_num + i) * n, 0, n, 1) = T_1_auged[1].mShares[1].col(left_other_offset + i);
     }
     for(int i = 0; i < total_cols; i++){
         std::memcpy(flag_vector.mShares[0].data() + i * n, flag.mShares[0].data(), n * sizeof(i64));

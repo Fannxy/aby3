@@ -1,0 +1,5 @@
+case_id,source,status,included,exclusion_reason,L,R,M,key_cols,left_other_cols,right_other_cols,elapsed_ms,verified,run_dir,validation_sha256,predicted_ms,ape_pct,outside_M_range
+reference_09_symmetric,q0,failed_validation,0,failed_validation,65536,65536,61403,1,1,2,794773.11754,0,,,805914.7742317445,1.4018663245971785,False
+reference_10_symmetric,q0,failed_validation,0,failed_validation,131072,131072,122593,1,1,2,1582742.288261,0,,,1618751.3565577613,2.275106223156853,False
+reference_11_symmetric,q0,failed_validation,0,failed_validation,262144,262144,254511,1,1,2,3314427.137546,0,,,3389959.046897245,2.278882781751812,True
+reference_12_symmetric,q0,failed_validation,0,failed_validation,524288,524288,518643,1,1,2,6662222.184528,0,,,6980269.481869163,4.773892081830899,True

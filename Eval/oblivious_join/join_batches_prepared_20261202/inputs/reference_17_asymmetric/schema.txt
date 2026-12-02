@@ -1,0 +1,10 @@
+/root/plantest/include/external-lib/aby3/Eval/oblivious_join/join_batches_prepared_20261202/inputs/reference_17_asymmetric/customer.csv
+1024, 2
+0, 1100, true
+1, 1000, false
+
+/root/plantest/include/external-lib/aby3/Eval/oblivious_join/join_batches_prepared_20261202/inputs/reference_17_asymmetric/orders.csv
+65536, 3
+0, 65535, true
+0, 20, false
+1, 5, false
