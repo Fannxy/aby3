@@ -1,0 +1,57 @@
+Name:	hybrid_public_b
+Umask:	0022
+State:	R (running)
+Tgid:	944095
+Ngid:	0
+Pid:	944095
+PPid:	941747
+TracerPid:	0
+Uid:	0	0	0	0
+Gid:	0	0	0	0
+FDSize:	64
+Groups:	0 
+NStgid:	944095
+NSpid:	944095
+NSpgid:	944095
+NSsid:	944095
+VmPeak:	 5753112 kB
+VmSize:	 5753112 kB
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	   46280 kB
+VmRSS:	   46280 kB
+RssAnon:	   41684 kB
+RssFile:	    4596 kB
+RssShmem:	       0 kB
+VmData:	  970316 kB
+VmStk:	     132 kB
+VmExe:	    1448 kB
+VmLib:	    3716 kB
+VmPTE:	     904 kB
+VmSwap:	       0 kB
+HugetlbPages:	       0 kB
+CoreDumping:	0
+THP_enabled:	1
+Threads:	113
+SigQ:	40/4126343
+SigPnd:	0000000000000000
+ShdPnd:	0000000000000000
+SigBlk:	0000000000000000
+SigIgn:	0000000000000000
+SigCgt:	0000000100000000
+CapInh:	0000000000000000
+CapPrm:	000001ffffffffff
+CapEff:	000001ffffffffff
+CapBnd:	000001ffffffffff
+CapAmb:	0000000000000000
+NoNewPrivs:	0
+Seccomp:	0
+Seccomp_filters:	0
+Speculation_Store_Bypass:	thread vulnerable
+SpeculationIndirectBranch:	conditional enabled
+Cpus_allowed:	ffff,ffffffff,ffffffff,ffffffff
+Cpus_allowed_list:	0-111
+Mems_allowed:	00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000003
+Mems_allowed_list:	0-1
+voluntary_ctxt_switches:	86
+nonvoluntary_ctxt_switches:	1

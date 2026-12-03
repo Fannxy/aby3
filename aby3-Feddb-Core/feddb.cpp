@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <thread>
@@ -2061,7 +2062,9 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
     timing_results.push_back({"augment_total", total_time});
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- augment_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -2804,7 +2807,9 @@ void augment_table(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64M
     // 将时间测量结果写入文件（仅 role 0 写入）
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- augment_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -3103,7 +3108,9 @@ void oblivious_expand(int pIdx, std::vector<si64Matrix> &T, std::vector<sbMatrix
     timing_results.push_back({"oblivious_expand_total", total_time});
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- oblivious_expand Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -3285,7 +3292,9 @@ void oblivious_expand(int pIdx, std::vector<sbMatrix> &T, std::vector<sbMatrix> 
     // 将时间测量结果写入文件（仅 role 0 写入）
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- oblivious_expand Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -3613,7 +3622,9 @@ void oblivious_distribute(int pIdx, std::vector<si64Matrix> &T_prime, sbMatrix &
     timing_results.push_back({"oblivious_distribute_total", total_time});
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- oblivious_distribute Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -3966,7 +3977,9 @@ void oblivious_distribute(int pIdx, std::vector<sbMatrix> &T_prime, sbMatrix &fl
     // 将时间测量结果写入文件（仅 role 0 写入）
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- oblivious_distribute Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -4170,7 +4183,9 @@ void align_table(int pIdx, std::vector<sbMatrix> &T, std::vector<si64Matrix> &T_
     timing_results.push_back({"align_table_total", total_time});
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- align_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -4428,7 +4443,9 @@ void align_table(int pIdx, std::vector<sbMatrix> &T, std::vector<sbMatrix> &T_al
     // 将时间测量结果写入文件（仅 role 0 写入）
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "--- align_table Internal Timing (Role " << pIdx << ") ---" << std::endl;
             outFile << std::fixed << std::setprecision(3);
@@ -4543,7 +4560,9 @@ void join(int pIdx, std::vector<si64Matrix> &T_1_key, std::vector<si64Matrix> &T
     timing_results.push_back({"total", total_time});
     if (pIdx == 0) {
         std::string filename = "./join_timing_results_role0.txt";
-        std::ofstream outFile(filename, std::ios::app);
+        std::ofstream outFile;
+        if (!std::getenv("PII_FEDDB_DISABLE_OPERATOR_LOG"))
+            outFile.open(filename, std::ios::app);
         if (outFile.is_open()) {
             outFile << "========== Join Function Timing (Role " << pIdx << ") ==========" << std::endl;
             outFile << std::fixed << std::setprecision(3);

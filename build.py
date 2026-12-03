@@ -2,6 +2,7 @@ import os
 import platform
 import sys
 import multiprocessing
+import subprocess
 
 if __name__ == "__main__":
     import thirdparty.getEigen as getEigen
@@ -116,9 +117,9 @@ def Build(mainArgs, cmakeArgs,install, prefix, par):
     #    print(InstallCmd)
     print("vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\n")
 
-    os.system(mkDirCmd)
-    os.system(CMakeCmd)
-    os.system(BuildCmd)
+    subprocess.check_call(mkDirCmd, shell=True)
+    subprocess.check_call(CMakeCmd, shell=True)
+    subprocess.check_call(BuildCmd, shell=True)
     #if len(sudo) > 0:
     #    print("installing libraries: {0}".format(InstallCmd))
     #
